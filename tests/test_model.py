@@ -23,3 +23,12 @@ class DiscoveryModelTests(unittest.TestCase):
         self.assertEqual(key("entry", "region"), key("entry", "region"))
         self.assertNotEqual(key("entry", "region"), key("other", "region"))
         self.assertNotEqual(key("entry", "region"), key("entry", "other"))
+
+    def test_schedule_marker_survives_display_name_change(self):
+        key = "a" * 64
+        marker = model["schedule_marker"](key)
+        self.assertEqual(marker, "rcm_" + "a" * 20)
+        self.assertTrue(model["matches_schedule_id"]("kitchen_schedule_" + marker, key))
+        self.assertTrue(model["matches_schedule_id"]("kitchen_schedule_" + marker + "_2", key))
+        self.assertFalse(model["matches_schedule_id"]("kitchen_schedule_" + marker + "_extra", key))
+        self.assertFalse(model["matches_schedule_id"]("kitchen_schedule", key))

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Roomba Cleaning Manager",
-        "description": "Found {robots} Rest980 robots and {rooms} room selectors. This version is read-only. Continue to install the inventory sensor."
+        "description": "Found {robots} Rest980 robots and {rooms} room selectors. Continue to install the inventory sensor. Schedule provisioning is optional and does not start cleaning."
       }
     },
     "abort": {

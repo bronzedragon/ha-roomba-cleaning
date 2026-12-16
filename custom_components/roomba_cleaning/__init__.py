@@ -1,4 +1,7 @@
 """Roomba Cleaning Manager."""
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -6,6 +9,18 @@ from homeassistant.core import HomeAssistant
 from .coordinator import InventoryCoordinator
 
 PLATFORMS = [Platform.SENSOR]
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Expose the bundled, administrator-operated provisioning card."""
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(
+            "/roomba_cleaning/schedule-card.js",
+            str(Path(__file__).parent / "www" / "schedule-card.js"),
+            False,
+        )
+    ])
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -8,7 +8,7 @@ from .discovery import discover
 
 
 class RoombaCleaningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Configure the read-only manager."""
+    """Configure the discovery and schedule provisioning manager."""
 
     VERSION = 1
 

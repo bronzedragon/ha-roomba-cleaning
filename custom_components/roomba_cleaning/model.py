@@ -18,3 +18,17 @@ def classify_options(options: object) -> str:
     if not all(isinstance(option, str) for option in options):
         return "unresolved"
     return "room" if frozenset(options) == PASS_OPTIONS else "other"
+
+def schedule_marker(room_key: str) -> str:
+    """Stable marker used in a native schedule's storage ID."""
+    return "rcm_" + room_key[:20]
+
+
+def matches_schedule_id(storage_id: str, room_key: str) -> bool:
+    """Recognize generated storage IDs, including collision suffixes."""
+    import re
+
+    return bool(re.search(
+        r"(?:^|_)" + re.escape(schedule_marker(room_key)) + r"(?:_[0-9]+)?$",
+        storage_id,
+    ))

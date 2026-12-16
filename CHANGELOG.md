@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+- Bundle an administrator-operated native schedule provisioning card.
+- Create empty schedule helpers using the authenticated Home Assistant frontend session.
+- Associate generated helpers with stable room identities using storage ID markers.
+- Report missing and conflicting helpers in inventory.
+- Do not update or delete existing helpers or execute cleaning.
+
 ## 0.1.0
 - Add config flow and read-only Rest980 discovery.
 - Group selective-cleaning entities by device and provider entry.

@@ -32,3 +32,25 @@ Check that your installation discovers the expected robots and room counts and t
 - 0.5: Validated cleaning actions.
 - 0.6: Independent queues and simultaneous job consolidation.
 - 0.7: Schedule visualization.
+
+## v0.2.0 — Native helper provisioning preview
+
+After updating and restarting Home Assistant, enable Advanced Mode in your profile if necessary. Add this dashboard resource (Settings > Dashboards > Resources):
+
+- URL: `/roomba_cleaning/schedule-card.js?v=0.2.0`
+- Type: JavaScript module
+
+Add a manual card:
+
+```yaml
+type: custom:roomba-cleaning-schedule-card
+entity: sensor.roomba_cleaning_manager_inventory
+```
+
+As an administrator, click Refresh, then Create missing schedules and confirm. Use one browser session at a time. The card invokes the authenticated native schedule/list and schedule/create commands; no tokens are collected, no private storage files are modified, and existing schedules are never updated or deleted. New schedules are empty. Use the native Helpers screen to set time blocks.
+
+The generated helper name has a deterministic `rcm_<20 hex characters>` marker. The marker becomes part of the native storage ID; display-name and entity-ID changes normally leave that ID intact. The inventory associates helpers using the storage ID through the entity registry. The card verifies existence against the native storage collection, flags ambiguous matches, and skips unavailable rooms. A deleted helper can be recreated empty after explicit confirmation. Older manually created schedules without a marker are not automatically adopted; review these before provisioning. A provider identity change or removal can leave an orphan helper; no automatic deletion is performed.
+
+The inventory adds schedule_count, schedule_missing_count, schedule_conflict_count and per-room schedule_status, schedule_marker, schedule_candidates. Registry status is advisory; the card checks the actual storage collection. Refresh the inventory after changes (normally within 30 seconds).
+
+This preview requires administrator-initiated provisioning, not unattended background creation. Native schedule APIs and the static-resource registration require runtime compatibility testing. Simultaneous provisioning in different sessions is not supported; any duplicate markers are reported as conflicts rather than deleted. Automatic label copying, adoption of existing helpers, automation import and cleaning execution are future milestones.

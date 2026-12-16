@@ -3,7 +3,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import PROVIDER
-from .model import classify_options, stable_key
+from .model import classify_options, matches_schedule_id, schedule_marker, stable_key
 
 
 @callback
@@ -54,7 +54,37 @@ def discover(hass: HomeAssistant) -> dict:
             "rooms": sorted(rooms, key=lambda room: room["entity_id"]),
             "unresolved_selectors": sorted(unresolved),
         })
+    schedules = [
+        item for item in registry.entities.values()
+        if item.platform == "schedule" and item.entity_id.startswith("schedule.")
+    ]
+    all_rooms = [room for robot in robots for room in robot["rooms"]]
+    markers = [schedule_marker(room["key"]) for room in all_rooms]
+    linked = set()
+    for room in all_rooms:
+        marker = schedule_marker(room["key"])
+        candidates = [
+            item for item in schedules
+            if matches_schedule_id(item.unique_id, room["key"])
+        ]
+        room["schedule_marker"] = marker
+        room["schedule_candidates"] = [
+            {"entity_id": item.entity_id, "storage_id": item.unique_id,
+             "disabled": item.disabled_by is not None}
+            for item in candidates
+        ]
+        if markers.count(marker) != 1 or len(candidates) > 1:
+            room["schedule_status"] = "conflict"
+        elif candidates:
+            room["schedule_status"] = "linked"
+            linked.add(candidates[0].unique_id)
+        else:
+            room["schedule_status"] = "missing"
+
     return {
+        "schedule_count": len(linked),
+        "schedule_missing_count": sum(r["schedule_status"] == "missing" for r in all_rooms),
+        "schedule_conflict_count": sum(r["schedule_status"] == "conflict" for r in all_rooms),
         "robot_count": len(robots),
         "room_count": sum(len(robot["rooms"]) for robot in robots),
         "unresolved_count": sum(len(robot["unresolved_selectors"]) for robot in robots),
