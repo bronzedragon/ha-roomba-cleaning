@@ -1,0 +1,14 @@
+{
+  "domain": "roomba_cleaning",
+  "name": "Roomba Cleaning Manager",
+  "codeowners": [
+    "@bronzedragon"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/bronzedragon/ha-roomba-cleaning",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/bronzedragon/ha-roomba-cleaning/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

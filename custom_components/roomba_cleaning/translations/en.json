@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Roomba Cleaning Manager",
+        "description": "Found {robots} Rest980 robots and {rooms} room selectors. This version is read-only. Continue to install the inventory sensor."
+      }
+    },
+    "abort": {
+      "already_configured": "Roomba Cleaning Manager is already configured."
+    }
+  }
+}
