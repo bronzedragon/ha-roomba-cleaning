@@ -20,4 +20,4 @@ class InventoryCoordinator(DataUpdateCoordinator):
         )
 
     async def _async_update_data(self) -> dict:
-        return discover(self.hass)
+        return await discover(self.hass)

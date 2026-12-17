@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.2.0: native schedule provisioning.
+/* Roomba Cleaning Manager 0.2.1: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Never updates or deletes existing schedules.
  */
@@ -34,6 +34,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     return new RegExp("(?:^|_)" + marker + "(?:_[0-9]+)?$").test(item.id || "");
   }
   status(room) {
+    if (room.schedule_status === "migration_pending") return "Migration pending";
     if (room.schedule_status === "conflict") return "Conflict";
     if (!this._items) return "Not checked";
     const hits = this._items.filter(item => this.matches(item, room));
@@ -60,7 +61,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     }
   }
   async provision() {
-    if (this._busy || !this._hass?.user?.is_admin) return;
+    if (this._busy || !this._hass?.user?.is_admin || this._inventory?.attributes?.schedule_provisioning_paused !== false) return;
     if (!window.confirm("Create empty schedules for available rooms without a generated schedule? Existing schedules will not be changed.")) return;
     this._busy = true;
     this.render();
@@ -73,7 +74,8 @@ class RoombaCleaningScheduleCard extends HTMLElement {
         const items = await this._hass.callWS({type:"schedule/list"});
         if (!Array.isArray(items)) throw new Error("Unexpected schedule/list response");
         this._items = items;
-        if (!room.available || !/^rcm_[a-f0-9]{20}$/.test(room.schedule_marker || "")
+        if (this._inventory?.attributes?.schedule_provisioning_paused !== false) throw new Error("Provider migration pending");
+        if (!room.provision_allowed || !room.available || !/^rcm_[a-f0-9]{20}$/.test(room.schedule_marker || "")
             || markers.filter(m => m === room.schedule_marker).length !== 1
             || this.status(room) !== "Missing") continue;
         const payload = {
@@ -114,9 +116,9 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button></div><p id="message" role="status"></p><div id="rooms"></div></ha-card>`;
     const rooms = this.rooms();
     root.getElementById("summary").textContent = rooms.length + " discovered rooms; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
-    root.getElementById("message").textContent = this._message;
+    root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused until provider migration is complete. " + this._message : this._message;
     root.getElementById("refresh").disabled = this._busy || !this._hass;
-    root.getElementById("create").disabled = this._busy || !this._hass?.user?.is_admin || !this._items || !rooms.length;
+    root.getElementById("create").disabled = this._busy || !this._hass?.user?.is_admin || !this._items || !rooms.length || this._inventory?.attributes?.schedule_provisioning_paused !== false;
     root.getElementById("refresh").onclick = () => this.refresh();
     root.getElementById("create").onclick = () => this.provision();
     root.getElementById("helpers").onclick = () => { window.location.assign("/config/helpers"); };

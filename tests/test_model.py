@@ -32,3 +32,23 @@ class DiscoveryModelTests(unittest.TestCase):
         self.assertTrue(model["matches_schedule_id"]("kitchen_schedule_" + marker + "_2", key))
         self.assertFalse(model["matches_schedule_id"]("kitchen_schedule_" + marker + "_extra", key))
         self.assertFalse(model["matches_schedule_id"]("kitchen_schedule", key))
+
+
+    def test_plus_room_identity(self):
+        normal = model["normalize_plus_rooms"]
+        a = {"id": "2", "name": "Kitchen", "map_id": "map-a"}
+        rows, errors = normal({"rooms": [a, dict(a, map_id="map-b")]}, "robot-a", True)
+        self.assertFalse(errors)
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0]["key"], rows[1]["key"])
+        renamed, _ = normal({"rooms": [dict(a, name="New Kitchen")]}, "robot-a", True)
+        original, _ = normal({"rooms": [a]}, "robot-a", True)
+        self.assertEqual(renamed[0]["key"], original[0]["key"])
+        self.assertFalse(original[0]["provision_allowed"])
+
+    def test_plus_bad_identity(self):
+        normal = model["normalize_plus_rooms"]
+        a = {"id": "2", "name": "Kitchen", "map_id": "map-a"}
+        rows, errors = normal({"rooms": [a, a, dict(a, map_id=None)]}, "robot", True)
+        self.assertEqual(rows, [])
+        self.assertEqual(len(errors), 3)

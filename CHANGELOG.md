@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+- Add read-only Roomba+ discovery through get_rooms.
+- Scope room identities to robot, map and region.
+- Pause schedule provisioning during provider migration.
+- Preserve existing automations and schedules.
+
 ## 0.2.0
 - Bundle an administrator-operated native schedule provisioning card.
 - Create empty schedule helpers using the authenticated Home Assistant frontend session.

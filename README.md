@@ -54,3 +54,11 @@ The generated helper name has a deterministic `rcm_<20 hex characters>` marker. 
 The inventory adds schedule_count, schedule_missing_count, schedule_conflict_count and per-room schedule_status, schedule_marker, schedule_candidates. Registry status is advisory; the card checks the actual storage collection. Refresh the inventory after changes (normally within 30 seconds).
 
 This preview requires administrator-initiated provisioning, not unattended background creation. Native schedule APIs and the static-resource registration require runtime compatibility testing. Simultaneous provisioning in different sessions is not supported; any duplicate markers are reported as conflicts rather than deleted. Automatic label copying, adoption of existing helpers, automation import and cleaning execution are future milestones.
+
+## v0.2.1 — Roomba+ discovery
+
+Uses the read-only `roomba_plus.get_rooms` response action for loaded vacuum entries. Room identity uses the robot registry identity plus map ID and region ID. Missing or duplicate identities are unresolved; no name-based fallback is used. The inventory does not necessarily cover every map. No cleaning commands are sent. Existing Rest980 entries remain supported and are listed separately when loaded.
+
+Schedule provisioning is paused when a Roomba+ robot is discovered. Existing helpers and automations are untouched. Refresh the dashboard resource to `/roomba_cleaning/schedule-card.js?v=0.2.1`; do not use the old provisioning card during migration. Provider identity reconciliation and helper adoption remain future work. Roomba+ rooms have no individual select entity IDs or pass options in this inventory.
+
+Verify room and zone names and IDs before migrating schedules. Identity is stable across display-name changes only while provider, map and region IDs remain unchanged.

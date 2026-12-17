@@ -1,26 +1,63 @@
 """Read-only discovery using Home Assistant's entity registry."""
-from homeassistant.core import HomeAssistant, callback
+import asyncio
+import logging
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import PROVIDER
-from .model import classify_options, matches_schedule_id, schedule_marker, stable_key
+from .model import classify_options, matches_schedule_id, normalize_plus_rooms, schedule_marker, stable_key
+
+_LOGGER = logging.getLogger(__name__)
+PLUS = "roomba_plus"
 
 
-@callback
-def discover(hass: HomeAssistant) -> dict:
+async def discover(hass: HomeAssistant) -> dict:
     """Build an inventory of Rest980 vacuums and matching room selectors."""
     registry = er.async_get(hass)
     robots = []
     for vacuum in sorted(registry.entities.values(), key=lambda e: e.entity_id):
         if (
-            vacuum.platform != PROVIDER
+            vacuum.platform not in (PROVIDER, PLUS)
             or not vacuum.entity_id.startswith("vacuum.")
             or vacuum.disabled_by is not None
             or not vacuum.device_id
             or not vacuum.config_entry_id
         ):
             continue
+        entry = hass.config_entries.async_get_entry(vacuum.config_entry_id)
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            continue
         state = hass.states.get(vacuum.entity_id)
+        available = state is not None and state.state not in ("unknown", "unavailable")
+        robot_key = stable_key(vacuum.config_entry_id, vacuum.unique_id)
+        if vacuum.platform == PLUS:
+            rooms, unresolved = [], []
+            if not hass.services.has_service(PLUS, "get_rooms"):
+                unresolved.append("Roomba+ get_rooms is not registered")
+            else:
+                try:
+                    async with asyncio.timeout(10):
+                        response = await hass.services.async_call(
+                            PLUS, "get_rooms", {"entity_id": vacuum.entity_id},
+                            blocking=True, return_response=True,
+                        )
+                    rooms, unresolved = normalize_plus_rooms(response, robot_key, available)
+                except Exception:
+                    _LOGGER.debug("Roomba+ room query failed for %s", vacuum.entity_id, exc_info=True)
+                    unresolved.append("Roomba+ room query failed; retry on next refresh")
+            robots.append({
+                "key": robot_key,
+                "provider": PLUS,
+                "entity_id": vacuum.entity_id,
+                "name": state.name if state else vacuum.name or vacuum.original_name or vacuum.entity_id,
+                "available": available,
+                "rooms": rooms,
+                "unresolved_selectors": unresolved,
+                "discovery_status": "incomplete" if unresolved or not rooms else "ok",
+            })
+            continue
         rooms = []
         unresolved = []
         for selector in er.async_entries_for_device(registry, vacuum.device_id):
@@ -48,6 +85,7 @@ def discover(hass: HomeAssistant) -> dict:
             })
         robots.append({
             "key": stable_key(vacuum.config_entry_id, vacuum.unique_id),
+            "provider": PROVIDER,
             "entity_id": vacuum.entity_id,
             "name": state.name if state else vacuum.name or vacuum.original_name or vacuum.entity_id,
             "available": state is not None and state.state not in ("unknown", "unavailable"),
@@ -59,9 +97,13 @@ def discover(hass: HomeAssistant) -> dict:
         if item.platform == "schedule" and item.entity_id.startswith("schedule.")
     ]
     all_rooms = [room for robot in robots for room in robot["rooms"]]
-    markers = [schedule_marker(room["key"]) for room in all_rooms]
+    migration_pending = any(robot["provider"] == PLUS for robot in robots)
+    legacy_rooms = [room for robot in robots if robot["provider"] == PROVIDER for room in robot["rooms"]]
+    markers = [schedule_marker(room["key"]) for room in legacy_rooms]
     linked = set()
-    for room in all_rooms:
+    for room in legacy_rooms:
+        room["provider"] = PROVIDER
+        room["provision_allowed"] = not migration_pending
         marker = schedule_marker(room["key"])
         candidates = [
             item for item in schedules
@@ -83,6 +125,8 @@ def discover(hass: HomeAssistant) -> dict:
 
     return {
         "schedule_count": len(linked),
+        "schedule_provisioning_paused": migration_pending,
+        "schedule_migration_pending_count": sum(r["schedule_status"] == "migration_pending" for r in all_rooms),
         "schedule_missing_count": sum(r["schedule_status"] == "missing" for r in all_rooms),
         "schedule_conflict_count": sum(r["schedule_status"] == "conflict" for r in all_rooms),
         "robot_count": len(robots),

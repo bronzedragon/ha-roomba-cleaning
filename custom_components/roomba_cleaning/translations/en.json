@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Roomba Cleaning Manager",
-        "description": "Found {robots} Rest980 robots and {rooms} room selectors. Continue to install the inventory sensor. Schedule provisioning is optional and does not start cleaning."
+        "description": "Found {robots} supported robots and {rooms} cleaning targets. Discovery is read-only. Schedule provisioning is paused when Roomba+ is present until provider migration is implemented."
       }
     },
     "abort": {
