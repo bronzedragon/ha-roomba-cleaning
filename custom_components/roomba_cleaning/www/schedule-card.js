@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.2.2: native schedule provisioning.
+/* Roomba Cleaning Manager 0.2.3: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Never updates or deletes existing schedules.
  */

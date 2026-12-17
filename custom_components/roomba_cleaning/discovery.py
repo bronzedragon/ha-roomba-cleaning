@@ -7,7 +7,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import PROVIDER
-from .model import classify_options, matches_schedule_id, normalize_plus_rooms, normalize_plus_zones, schedule_marker, stable_key
+from .model import classify_options, matches_schedule_id, normalize_plus_rooms, normalize_plus_zones, resolve_native_zones, schedule_marker, stable_key
+
+from .plus_cache import cached_clean_zones
 
 _LOGGER = logging.getLogger(__name__)
 PLUS = "roomba_plus"
@@ -71,6 +73,11 @@ async def discover(hass: HomeAssistant) -> dict:
                 })
             zones, zone_issues = normalize_plus_zones(selectors, robot_key, available)
             unresolved.extend(zone_issues)
+            cache_status = "not_needed"
+            if zones:
+                cached, cache_status = cached_clean_zones(entry)
+                zones, native_issues = resolve_native_zones(zones, robot_key, cached)
+                unresolved.extend(native_issues)
             rooms.extend(zones)
             rooms.sort(key=lambda r: (r["target_type"], r["name"].casefold(), r["key"]))
             robots.append({
@@ -82,6 +89,8 @@ async def discover(hass: HomeAssistant) -> dict:
                 "rooms": rooms,
                 "physical_room_count": sum(r["target_type"] == "room" for r in rooms),
                 "zone_count": len(zones),
+                "zone_identity_source_status": cache_status,
+                "native_zone_count": sum(z["identity_status"] == "native" for z in zones),
                 "unresolved_selectors": unresolved,
                 "discovery_status": "incomplete" if unresolved or not rooms else "ok",
             })
@@ -160,6 +169,7 @@ async def discover(hass: HomeAssistant) -> dict:
         "robot_count": len(robots),
         "physical_room_count": sum(r.get("target_type") == "room" for r in all_rooms),
         "zone_count": sum(r.get("target_type") == "zone" for r in all_rooms),
+        "native_zone_count": sum(r.get("target_type") == "zone" and r.get("identity_status") == "native" for r in all_rooms),
         "provisional_identity_count": sum(r.get("identity_status") == "provisional" for r in all_rooms),
         "room_count": sum(len(robot["rooms"]) for robot in robots),
         "unresolved_count": sum(len(robot["unresolved_selectors"]) for robot in robots),

@@ -90,3 +90,37 @@ class DiscoveryModelTests(unittest.TestCase):
         self.assertEqual(len({r["key"] for r in rows}), 2)
         other, _ = normalize([a], "robot-b", True)
         self.assertNotIn(other[0]["key"], {r["key"] for r in rows})
+
+
+    def test_native_zone_resolution_and_rename(self):
+        resolve = model["resolve_native_zones"]
+        row = {"map_id": "map", "provider_name": "Sink ", "name": "Sink",
+               "key": "provisional", "region_id": None, "identity_status": "provisional",
+               "provision_allowed": False}
+        cache = [{"map_id": "map", "name": "Sink ", "id": "12", "type": "zid"}]
+        rows, issues = resolve([row], "robot", cache)
+        self.assertFalse(issues)
+        self.assertEqual(rows[0]["region_id"], "12")
+        self.assertEqual(rows[0]["provisional_key"], "provisional")
+        self.assertEqual(rows[0]["identity_status"], "native")
+        self.assertFalse(rows[0]["provision_allowed"])
+        self.assertEqual(row["region_id"], None)
+        renamed, _ = resolve([dict(row, provider_name="New Sink")], "robot",
+                             [dict(cache[0], name="New Sink")])
+        self.assertEqual(rows[0]["key"], renamed[0]["key"])
+        import json
+        self.assertNotEqual(rows[0]["key"], model["stable_key"](
+            "robot", json.dumps(["map", "12"], separators=(",", ":"))))
+
+    def test_native_zone_rejects_wrong_map_kind_and_ambiguity(self):
+        resolve = model["resolve_native_zones"]
+        row = {"map_id": "map", "provider_name": "Sink", "name": "Sink",
+               "key": "provisional", "region_id": None, "identity_status": "provisional"}
+        good = {"map_id": "map", "name": "Sink", "id": "2", "type": "zid"}
+        for cached in ([], [dict(good, map_id="other")], [dict(good, type="rid")],
+                       [good, dict(good, id="3")], [good, dict(good, name="Other")],
+                       [dict(good, name="Sink ")], [dict(good, id=True)]):
+            rows, issues = resolve([row], "robot", cached)
+            self.assertTrue(issues)
+            self.assertIsNone(rows[0]["region_id"])
+            self.assertEqual(rows[0]["key"], "provisional")

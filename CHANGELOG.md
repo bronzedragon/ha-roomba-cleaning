@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+- Resolve native Classic Smart Map zone IDs from the existing Roomba+ cache.
+- Isolate internal provider compatibility and fail closed on missing or ambiguous data.
+- Keep native room keys unchanged and preserve old provisional zone keys.
+- Add native zone diagnostics; keep all provisioning paused.
+
 ## 0.2.2
 - Discover Smart Map clean zones from Roomba+ cloud selector attributes.
 - Preserve native room identities and exact provider option strings.

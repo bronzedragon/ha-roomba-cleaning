@@ -147,3 +147,59 @@ def normalize_plus_zones(selectors: list, robot_key: str, available: bool) -> tu
         else:
             zones.append(row)
     return sorted(zones, key=lambda row: (row["name"].casefold(), row["key"])), issues
+
+
+def resolve_native_zones(zones: list, robot_key: str, cached: list) -> tuple[list, list]:
+    """Resolve exact visible option names against typed provider cache records.
+
+    A cache record is scoped to one map and contains a native clean-zone ID.
+    Missing or ambiguous data keeps the provisional identity. Room keys
+    are untouched; native zone keys include a separate type namespace.
+    """
+    import json
+    from collections import Counter
+
+    def valid_id(value):
+        return (isinstance(value, (str, int)) and not isinstance(value, bool)
+                and bool(str(value).strip()))
+
+    valid = [
+        row for row in cached
+        if isinstance(row, dict)
+        and row.get("type") == "zid"
+        and isinstance(row.get("map_id"), str) and row["map_id"]
+        and isinstance(row.get("name"), str) and row["name"].strip()
+        and valid_id(row.get("id"))
+    ]
+    id_counts = Counter((row["map_id"], str(row["id"])) for row in valid)
+    resolved = []
+    issues = []
+    for original in zones:
+        zone = dict(original)
+        candidates = [
+            row for row in valid
+            if row["map_id"] == zone["map_id"]
+            and row["name"] == zone["provider_name"]
+        ]
+        zone["identity_source"] = "selector_name"
+        if (len(candidates) != 1
+            or id_counts[(zone["map_id"], str(candidates[0]["id"]))] != 1):
+            issues.append(f"Native zone ID unavailable or ambiguous: {zone['name']}")
+        else:
+            zid = str(candidates[0]["id"])
+            identity = json.dumps(["zone", zone["map_id"], zid], separators=(",", ":"))
+            zone.update({
+                "provisional_key": zone["key"],
+                "key": stable_key(robot_key, identity),
+                "region_id": zid,
+                "identity_status": "native",
+                "identity_source": "roomba_plus_cloud_cache",
+            })
+        resolved.append(zone)
+    # Never assign the same native identity to two visible targets.
+    counts = Counter(row["key"] for row in resolved)
+    for index, row in enumerate(resolved):
+        if counts[row["key"]] > 1:
+            resolved[index] = dict(zones[index], identity_source="selector_name")
+            issues.append(f"Duplicate native zone identity: {row['name']}")
+    return resolved, issues
