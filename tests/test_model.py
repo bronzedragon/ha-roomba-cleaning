@@ -52,3 +52,41 @@ class DiscoveryModelTests(unittest.TestCase):
         rows, errors = normal({"rooms": [a, a, dict(a, map_id=None)]}, "robot", True)
         self.assertEqual(rows, [])
         self.assertEqual(len(errors), 3)
+
+
+    def test_plus_zone_inventory(self):
+        attrs = {
+            "pmap_id": "map-a", "options": ["Kitchen", "Sink & Stove", "Toilet "],
+            "segment_type": {"Kitchen": "room", "Sink & Stove": "zone", "Toilet ": "zone"},
+            "zone_room": {"Sink & Stove": "Kitchen"}, "zone_count": 2,
+            "region_id": "8", "keepout_zone_count": 1,
+        }
+        selector = {"entity_id": "select.cloud_zone", "attributes": attrs, "available": True}
+        rows, issues = model["normalize_plus_zones"]([selector], "robot", True)
+        self.assertFalse(issues)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["parent_room"], "Kitchen")
+        self.assertEqual(rows[1]["name"], "Toilet")
+        self.assertEqual(rows[1]["provider_name"], "Toilet ")
+        self.assertTrue(all(r["region_id"] is None for r in rows))
+        self.assertTrue(all(not r["provision_allowed"] for r in rows))
+        self.assertTrue(all(r["identity_status"] == "provisional" for r in rows))
+
+    def test_plus_zone_collision(self):
+        attrs = {"pmap_id": "map", "options": ["Sink", "Sink "],
+                 "segment_type": {"Sink": "zone", "Sink ": "zone"}, "zone_count": 2}
+        selector = {"entity_id": "select.zone", "attributes": attrs, "available": True}
+        rows, issues = model["normalize_plus_zones"]([selector], "robot", True)
+        self.assertEqual(rows, [])
+        self.assertEqual(len(issues), 2)
+
+    def test_plus_zone_keys_are_robot_and_map_scoped(self):
+        normalize = model["normalize_plus_zones"]
+        attrs = {"pmap_id": "map-a", "options": ["Sink"], "segment_type": {"Sink": "zone"}}
+        a = {"entity_id": "select.zone", "attributes": attrs, "available": True}
+        b = dict(a, attributes=dict(attrs, pmap_id="map-b"))
+        rows, issues = normalize([a, b], "robot-a", True)
+        self.assertFalse(issues)
+        self.assertEqual(len({r["key"] for r in rows}), 2)
+        other, _ = normalize([a], "robot-b", True)
+        self.assertNotIn(other[0]["key"], {r["key"] for r in rows})

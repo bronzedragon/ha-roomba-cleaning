@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.2.1: native schedule provisioning.
+/* Roomba Cleaning Manager 0.2.2: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Never updates or deletes existing schedules.
  */
@@ -34,6 +34,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     return new RegExp("(?:^|_)" + marker + "(?:_[0-9]+)?$").test(item.id || "");
   }
   status(room) {
+    if (room.identity_status === "provisional") return "Zone identity pending";
     if (room.schedule_status === "migration_pending") return "Migration pending";
     if (room.schedule_status === "conflict") return "Conflict";
     if (!this._items) return "Not checked";
@@ -115,7 +116,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       .status{color:var(--secondary-text-color);white-space:nowrap}
     </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button></div><p id="message" role="status"></p><div id="rooms"></div></ha-card>`;
     const rooms = this.rooms();
-    root.getElementById("summary").textContent = rooms.length + " discovered rooms; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
+    root.getElementById("summary").textContent = rooms.length + " discovered targets; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
     root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused until provider migration is complete. " + this._message : this._message;
     root.getElementById("refresh").disabled = this._busy || !this._hass;
     root.getElementById("create").disabled = this._busy || !this._hass?.user?.is_admin || !this._items || !rooms.length || this._inventory?.attributes?.schedule_provisioning_paused !== false;

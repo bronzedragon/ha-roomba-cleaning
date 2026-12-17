@@ -7,14 +7,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import PROVIDER
-from .model import classify_options, matches_schedule_id, normalize_plus_rooms, schedule_marker, stable_key
+from .model import classify_options, matches_schedule_id, normalize_plus_rooms, normalize_plus_zones, schedule_marker, stable_key
 
 _LOGGER = logging.getLogger(__name__)
 PLUS = "roomba_plus"
 
 
 async def discover(hass: HomeAssistant) -> dict:
-    """Build an inventory of Rest980 vacuums and matching room selectors."""
+    """Build a read-only inventory of supported robots and cleaning targets."""
     registry = er.async_get(hass)
     robots = []
     for vacuum in sorted(registry.entities.values(), key=lambda e: e.entity_id):
@@ -47,6 +47,32 @@ async def discover(hass: HomeAssistant) -> dict:
                 except Exception:
                     _LOGGER.debug("Roomba+ room query failed for %s", vacuum.entity_id, exc_info=True)
                     unresolved.append("Roomba+ room query failed; retry on next refresh")
+            selectors = []
+            for item in er.async_entries_for_device(registry, vacuum.device_id):
+                if (
+                    item.platform != PLUS
+                    or item.config_entry_id != vacuum.config_entry_id
+                    or not item.entity_id.startswith("select.")
+                    or item.disabled_by is not None
+                ):
+                    continue
+                selection = hass.states.get(item.entity_id)
+                if selection is None:
+                    if "_cloud_zone_" in item.entity_id:
+                        unresolved.append(f"Zone selector has no state: {item.entity_id}")
+                    continue
+                attrs = selection.attributes
+                if not ("segment_type" in attrs or "_cloud_zone_" in item.entity_id):
+                    continue
+                selectors.append({
+                    "entity_id": item.entity_id,
+                    "attributes": attrs,
+                    "available": selection.state not in ("unknown", "unavailable"),
+                })
+            zones, zone_issues = normalize_plus_zones(selectors, robot_key, available)
+            unresolved.extend(zone_issues)
+            rooms.extend(zones)
+            rooms.sort(key=lambda r: (r["target_type"], r["name"].casefold(), r["key"]))
             robots.append({
                 "key": robot_key,
                 "provider": PLUS,
@@ -54,6 +80,8 @@ async def discover(hass: HomeAssistant) -> dict:
                 "name": state.name if state else vacuum.name or vacuum.original_name or vacuum.entity_id,
                 "available": available,
                 "rooms": rooms,
+                "physical_room_count": sum(r["target_type"] == "room" for r in rooms),
+                "zone_count": len(zones),
                 "unresolved_selectors": unresolved,
                 "discovery_status": "incomplete" if unresolved or not rooms else "ok",
             })
@@ -130,6 +158,9 @@ async def discover(hass: HomeAssistant) -> dict:
         "schedule_missing_count": sum(r["schedule_status"] == "missing" for r in all_rooms),
         "schedule_conflict_count": sum(r["schedule_status"] == "conflict" for r in all_rooms),
         "robot_count": len(robots),
+        "physical_room_count": sum(r.get("target_type") == "room" for r in all_rooms),
+        "zone_count": sum(r.get("target_type") == "zone" for r in all_rooms),
+        "provisional_identity_count": sum(r.get("identity_status") == "provisional" for r in all_rooms),
         "room_count": sum(len(robot["rooms"]) for robot in robots),
         "unresolved_count": sum(len(robot["unresolved_selectors"]) for robot in robots),
         "robots": robots,

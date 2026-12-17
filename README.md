@@ -62,3 +62,11 @@ Uses the read-only `roomba_plus.get_rooms` response action for loaded vacuum ent
 Schedule provisioning is paused when a Roomba+ robot is discovered. Existing helpers and automations are untouched. Refresh the dashboard resource to `/roomba_cleaning/schedule-card.js?v=0.2.1`; do not use the old provisioning card during migration. Provider identity reconciliation and helper adoption remain future work. Roomba+ rooms have no individual select entity IDs or pass options in this inventory.
 
 Verify room and zone names and IDs before migrating schedules. Identity is stable across display-name changes only while provider, map and region IDs remain unchanged.
+
+## v0.2.2 — Smart Map zone inventory
+
+Reads Roomba+ cloud zone selector attributes (options, segment_type, pmap_id, zone_room) from the same device and provider entry as each vacuum. Only options explicitly classified as zone are included; keepout zones are not cleaning targets. No selector state changes, cleaning calls or storage writes are performed. Native room keys from v0.2.1 are unchanged.
+
+Zone names are displayed trimmed but the exact provider option, including trailing spaces, is retained in provider_name. The selector exposes only the current selection's region_id, not a complete name-to-ID mapping. Therefore zone keys are provisional and name-based, and region_id remains null. Renaming a zone may change its provisional key. No provisional key is used for schedule provisioning or dispatch. Duplicate normalized names on the same map are flagged rather than arbitrarily selected.
+
+Inventory adds target_type, identity_status, physical_room_count, zone_count and provisional_identity_count. The existing room_count now counts all discovered cleaning targets. For legacy Rest980, physical room versus zone classification is not available. If no Roomba+ zone selector is exposed, zero zones may be reported; that does not prove no zones exist. Compare against the provider's own zone summary. Provisioning remains paused during Roomba+ migration. Update the card resource to /roomba_cleaning/schedule-card.js?v=0.2.2.

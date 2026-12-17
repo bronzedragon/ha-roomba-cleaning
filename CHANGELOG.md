@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+- Discover Smart Map clean zones from Roomba+ cloud selector attributes.
+- Preserve native room identities and exact provider option strings.
+- Expose physical room, zone and provisional identity counts.
+- Keep provisional zone identities and all Roomba+ schedule provisioning blocked pending reconciliation.
+
 ## 0.2.1
 - Add read-only Roomba+ discovery through get_rooms.
 - Scope room identities to robot, map and region.

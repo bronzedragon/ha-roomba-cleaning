@@ -63,6 +63,8 @@ def normalize_plus_rooms(response: object, robot_key: str, available: bool) -> t
             "region_id": str(region_id),
             "map_id": str(map_id),
             "region_type": row.get("type"),
+            "target_type": "room",
+            "identity_status": "native",
             "area_name": row.get("area_name"),
             "available": available,
             "schedule_status": "migration_pending",
@@ -77,3 +79,71 @@ def normalize_plus_rooms(response: object, robot_key: str, available: bool) -> t
         else:
             rooms.append(room)
     return sorted(rooms, key=lambda r: (r["name"].casefold(), r["key"])), unresolved
+
+
+def normalize_plus_zones(selectors: list, robot_key: str, available: bool) -> tuple[list, list]:
+    """Discover named clean zones without changing selector state.
+
+    The selector's region_id identifies its current selection only.
+    Never reuse it for the other options. Provisional keys are deliberately
+    separate from native room identities and cannot authorize provisioning.
+    """
+    import json
+    from collections import Counter
+
+    candidates = []
+    issues = []
+    for selector in selectors:
+        attrs = selector["attributes"]
+        entity_id = selector["entity_id"]
+        map_id = attrs.get("pmap_id")
+        options = attrs.get("options")
+        types = attrs.get("segment_type")
+        parents = attrs.get("zone_room")
+        if (not isinstance(map_id, str) or not map_id.strip()
+            or not isinstance(options, (list, tuple))
+            or not isinstance(types, dict)):
+            issues.append(f"Incomplete zone metadata: {entity_id}")
+            continue
+        if not isinstance(parents, dict):
+            parents = {}
+        count = 0
+        for name in options:
+            if not isinstance(name, str) or not name.strip():
+                issues.append(f"Invalid zone option: {entity_id}")
+                continue
+            if types.get(name) != "zone":
+                continue
+            count += 1
+            identity = json.dumps(["zone-name", map_id, name.strip().casefold()],
+                                  separators=(",", ":"))
+            candidates.append({
+                "key": stable_key(robot_key, identity),
+                "name": name.strip(),
+                "provider": "roomba_plus",
+                "target_type": "zone",
+                "region_type": "zone",
+                "region_id": None,
+                "map_id": map_id,
+                "map_name": attrs.get("map_name"),
+                "parent_room": parents.get(name),
+                "area_name": None,
+                "identity_status": "provisional",
+                "selector_entity_id": entity_id,
+                "provider_name": name,
+                "available": available and selector.get("available", False),
+                "schedule_status": "migration_pending",
+                "schedule_candidates": [],
+                "provision_allowed": False,
+            })
+        expected = attrs.get("zone_count")
+        if isinstance(expected, int) and expected != count:
+            issues.append(f"Zone count mismatch: {entity_id} ({count}/{expected})")
+    counts = Counter(row["key"] for row in candidates)
+    zones = []
+    for row in candidates:
+        if counts[row["key"]] != 1:
+            issues.append(f"Ambiguous zone name on map: {row['name']}")
+        else:
+            zones.append(row)
+    return sorted(zones, key=lambda row: (row["name"].casefold(), row["key"])), issues
