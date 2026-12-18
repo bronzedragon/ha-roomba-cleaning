@@ -1,0 +1,16 @@
+map_legacy_targets:
+  name: Map legacy cleaning targets
+  description: Preview or explicitly confirm identity associations. Does not create schedules or run robots.
+  fields:
+    mappings:
+      name: Legacy-to-native mappings
+      description: List of legacy_key, legacy_entity_id and target_key objects.
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Confirm mapping
+      description: Persist the mapping after reviewing the preview. Existing mappings cannot be overwritten.
+      default: false
+      selector:
+        boolean:

@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.2.3: native schedule provisioning.
+/* Roomba Cleaning Manager 0.2.4: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Never updates or deletes existing schedules.
  */
@@ -36,6 +36,8 @@ class RoombaCleaningScheduleCard extends HTMLElement {
   status(room) {
     if (room.identity_status === "provisional") return "Zone identity pending";
     if (room.schedule_status === "migration_pending") return "Migration pending";
+    if (room.schedule_status === "migration_linked") return "Mapped · helper registered";
+    if (room.schedule_status === "migration_missing") return "Mapped · no helper";
     if (room.schedule_status === "conflict") return "Conflict";
     if (!this._items) return "Not checked";
     const hits = this._items.filter(item => this.matches(item, room));
@@ -140,3 +142,4 @@ class RoombaCleaningScheduleCard extends HTMLElement {
 if (!customElements.get("roomba-cleaning-schedule-card")) {
   customElements.define("roomba-cleaning-schedule-card", RoombaCleaningScheduleCard);
 }
+

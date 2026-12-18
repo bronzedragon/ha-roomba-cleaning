@@ -78,3 +78,39 @@ The isolated plus_cache.py adapter reads the already-loaded Roomba+ cloud coordi
 Native zone keys use robot identity, map ID, a zone namespace and native ID. Existing physical-room keys are unchanged. The old name-derived provisional key is retained in provisional_key for reconciliation. Exact provider option names must match unique cache records. Duplicate native IDs on the same map are rejected; room and zone IDs may legitimately share a number. Existing schedule helpers and automations are not changed. Provisioning remains paused.
 
 New inventory fields: native_zone_count, per-robot zone_identity_source_status, and per-zone identity_source and provisional_key (when resolved). Update the optional card URL to /roomba_cleaning/schedule-card.js?v=0.2.3.
+
+
+## v0.2.4 — Explicit migration mapping
+
+An authenticated administrator can preview a batch of mappings using Developer Tools > Actions.
+Use the original Rest980 inventory (full selector identity and entity ID) and current
+Roomba+ inventory (full target identity). Do not match by names alone: inspect the robot,
+map, target type and region before confirming. The action requires every submitted target
+to be currently available with a unique native identity.
+
+```yaml
+action: roomba_cleaning.map_legacy_targets
+data:
+  confirm: false
+  mappings:
+    - legacy_key: "<64-character legacy selector identity>"
+      legacy_entity_id: select.original_room_selector
+      target_key: "<64-character current native target identity>"
+```
+
+Preview is read-only. Review the returned robot, target and helper candidates. Repeat with
+`confirm: true` only after checking each association. Confirmed mappings persist in the
+integration config entry; identical re-submission is safe, conflicting reassignments are
+rejected. No private storage files are edited. Correction/removal UI is not implemented
+in this preview. Existing helper storage IDs are recognized through both the legacy and
+native identity markers, with multiple candidates reported as a conflict. A missing helper
+remains missing; no helper is created. Stored mappings for absent targets are reported
+rather than removed. The registry-level helper association is advisory, not a verification
+of native schedule contents. Schedule provisioning remains paused even if Roomba+ is
+temporarily unavailable after mapping.
+
+The inventory exposes migration_mapping_count, migration_mapped_count and
+migration_orphaned_keys, plus per-target legacy_key, legacy_entity_id, native_schedule_marker
+and schedule_status (migration_linked, migration_missing, conflict or migration_pending).
+The optional card URL is /roomba_cleaning/schedule-card.js?v=0.2.4.
+No schedules are imported, enabled, changed or deleted; no cleaning commands run.

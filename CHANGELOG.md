@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+- Add administrator-only preview and explicit confirmation of legacy-to-native identity mappings.
+- Persist one-to-one mappings across restarts and recognize old and native helper markers.
+- Reject provisional targets and conflicting mappings; flag duplicate helper associations.
+- Keep schedule provisioning paused and preserve automations and helpers.
+
 ## 0.2.3
 - Resolve native Classic Smart Map zone IDs from the existing Roomba+ cache.
 - Isolate internal provider compatibility and fail closed on missing or ambiguous data.
@@ -31,3 +37,4 @@
 - Expose inventory sensor and integration diagnostics.
 - Add deterministic identity and pass-option classification tests.
 - No schedule or automation mutations, and no cleaning commands.
+
