@@ -1,6 +1,6 @@
-/* Roomba Cleaning Manager 0.2.5: native schedule provisioning.
+/* Roomba Cleaning Manager 0.3.0: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
- * Never updates or deletes existing schedules.
+ * Imports into verified empty helpers only; never deletes schedules.
  */
 class RoombaCleaningScheduleCard extends HTMLElement {
   constructor() {
@@ -121,6 +121,91 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       this.render();
     }
   }
+  get importDays() { return ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]; }
+  get importPlan() { return this._inventory?.attributes?.automation_import_plan; }
+  stable(value) {
+    if (Array.isArray(value)) return value.map(v => this.stable(v));
+    if (value && typeof value === "object") return Object.fromEntries(
+      Object.keys(value).sort().map(k => [k, this.stable(value[k])])
+    );
+    return value;
+  }
+  dayShape(item) {
+    if (!this.importDays.every(d => Array.isArray(item[d]))) return null;
+    return Object.fromEntries(this.importDays.map(d => [d, item[d].map(block => ({
+      ...block,
+      from: typeof block.from === "string" && /^\d\d:\d\d$/.test(block.from) ? block.from + ":00" : block.from,
+      to: typeof block.to === "string" && /^\d\d:\d\d$/.test(block.to) ? block.to + ":00" : block.to
+    })).sort((a,b) => String(a.from).localeCompare(String(b.from)))]));
+  }
+  planStatus(row) {
+    const rooms = this.rooms().filter(r => r.key === row.target_key);
+    if (rooms.length !== 1) return {status:"Target missing or ambiguous"};
+    const room = rooms[0];
+    const registered = room.schedule_candidates || [];
+    if (!room.available || room.identity_status !== "native" ||
+        room.schedule_status !== "migration_linked" || registered.length !== 1 ||
+        registered[0].disabled || registered[0].storage_id !== row.storage_id) {
+      return {status:"Registry association changed"};
+    }
+    const matches = (this._items || []).filter(item => this.matches(item, room));
+    if (matches.length !== 1 || matches[0].id !== row.storage_id) return {status:"Native helper conflict"};
+    const item = matches[0];
+    const shape = this.dayShape(item);
+    const desired = this.dayShape(row.days);
+    if (!shape || !desired || typeof item.name !== "string" ||
+        Object.keys(item).some(k => !["id","name","icon",...this.importDays].includes(k))) return {status:"Unexpected helper format"};
+    if (JSON.stringify(this.stable(shape)) === JSON.stringify(this.stable(desired))) return {status:"Already imported", item};
+    if (this.importDays.some(d => shape[d].length)) return {status:"Nonempty — preserved"};
+    return {status:"Ready", item};
+  }
+  canImport() {
+    const plan = this.importPlan;
+    return !this._busy && this._hass?.user?.is_admin && this._items &&
+      this._inventory?.attributes?.schedule_provisioning_paused === false &&
+      this._inventory?.attributes?.cleaning_execution_enabled === false &&
+      Array.isArray(plan?.rows) && plan.rows.length > 0 &&
+      plan.rows.every(row => ["Ready","Already imported"].includes(this.planStatus(row).status)) &&
+      plan.rows.some(row => this.planStatus(row).status === "Ready");
+  }
+  async applyImport() {
+    if (!this.canImport()) return;
+    const plan = this.importPlan;
+    if (!window.confirm("Import " + plan.automation_count + " legacy routines into " + plan.helper_count +
+      " empty schedule helpers? Existing automations stay unchanged. Cleaning execution remains disabled.")) return;
+    this._busy = true;
+    let changed = 0;
+    this.render();
+    try {
+      for (const row of plan.rows) {
+        const items = await this._hass.callWS({type:"schedule/list"});
+        if (!Array.isArray(items)) throw new Error("Unexpected schedule/list response");
+        this._items = items;
+        if (this.importPlan?.id !== plan.id || this._inventory?.attributes?.schedule_provisioning_paused !== false ||
+            this._inventory?.attributes?.cleaning_execution_enabled !== false) throw new Error("Import gate closed");
+        if (!plan.rows.every(r => ["Ready","Already imported"].includes(this.planStatus(r).status))) throw new Error("A helper changed or contains existing data");
+        const status = this.planStatus(row);
+        if (status.status === "Already imported") continue;
+        const payload = {type:"schedule/update", schedule_id:status.item.id,
+          name:status.item.name, ...row.days};
+        if (status.item.icon !== undefined) payload.icon = status.item.icon;
+        const updated = await this._hass.callWS(payload);
+        changed++;
+        if (!updated || updated.id !== row.storage_id) throw new Error("Unexpected update response");
+        this._items = [...items.filter(i => i.id !== updated.id), updated];
+        if (this.planStatus(row).status !== "Already imported") throw new Error("Update verification failed");
+        this._message = "Imported " + changed + " helper(s).";
+        this.render();
+      }
+      this._message = "Import finished: " + changed + " helper(s) updated; existing automations unchanged.";
+    } catch (error) {
+      this._message = "Import stopped after " + changed + " update(s): " + (error.message || String(error)) + ". Refresh and review before retrying.";
+      this._items = null;
+    } finally {
+      this._busy = false;
+      this.render();
+    }
+  }
   render() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>
@@ -131,7 +216,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       button:disabled{opacity:.5;cursor:default}
       .room{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
       .status{color:var(--secondary-text-color);white-space:nowrap}
-    </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button></div><p id="message" role="status"></p><div id="rooms"></div></ha-card>`;
+    </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button><button id="import">Import staged routines</button></div><p id="message" role="status"></p><div id="import-plan"></div><div id="rooms"></div></ha-card>`;
     const rooms = this.rooms();
     root.getElementById("summary").textContent = rooms.length + " discovered targets; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
     root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused: " + (this._inventory.attributes.schedule_provisioning_reason || "migration pending") + ". " + this._message : this._message;
@@ -140,6 +225,23 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     root.getElementById("refresh").onclick = () => this.refresh();
     root.getElementById("create").onclick = () => this.provision();
     root.getElementById("helpers").onclick = () => { window.location.assign("/config/helpers"); };
+    root.getElementById("import").disabled = !this.canImport();
+    root.getElementById("import").onclick = () => this.applyImport();
+    const planList = root.getElementById("import-plan");
+    const plan = this.importPlan;
+    if (plan?.rows?.length) {
+      const heading = document.createElement("h3");
+      heading.textContent = "Staged import: " + plan.automation_count + " routines, " + plan.block_count + " time blocks";
+      planList.append(heading);
+      for (const row of plan.rows) {
+        const line = document.createElement("p");
+        const times = this.importDays.flatMap(d => row.days[d].map(b =>
+          d.slice(0,3) + " " + b.from.slice(0,5) + " (" + b.data.rcm_passes + " pass, battery > " + b.data.rcm_battery_above + "%)"));
+        line.textContent = row.robot + " · " + row.target + ": " + times.join(", ") +
+          " — " + (this._items ? this.planStatus(row).status : "Refresh to inspect");
+        planList.append(line);
+      }
+    }
     const list = root.getElementById("rooms");
     for (const room of rooms) {
       const line = document.createElement("div");

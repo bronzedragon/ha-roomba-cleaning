@@ -14,3 +14,23 @@ map_legacy_targets:
       default: false
       selector:
         boolean:
+
+import_legacy_automations:
+  name: Preview and stage legacy automation import
+  description: Strictly validate exported Rest980 time routines and stage a native schedule import; does not update schedules or run robots.
+  fields:
+    automations:
+      name: Exported automation configurations
+      required: true
+      selector:
+        object:
+    legacy_robots:
+      name: Explicit legacy robot bindings
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Stage import plan
+      default: false
+      selector:
+        boolean:

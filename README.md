@@ -159,3 +159,80 @@ New diagnostics: schedule_provisioning_reason, schedule_orphan_candidates,
 cleaning_execution_enabled (always false), resource_registration_status and per-target
 creation_marker. Existing schedule associations are advisory until verified through
 the native collection by the card.
+
+## v0.3.0 — Legacy automation import
+
+This version imports a narrowly supported legacy Rest980 automation format supplied
+as an exported YAML list, not arbitrary executable automation code, and does not
+scan or modify the live automation files. Use Developer Tools > Actions:
+
+```yaml
+action: roomba_cleaning.import_legacy_automations
+data:
+  confirm: false
+  legacy_robots:
+    vacuum.new_robot:
+      vacuum_entity_id: vacuum.old_robot
+      device_id: old_device_registry_id
+      battery_entity_id: sensor.old_battery
+      battery_registry_id: old_battery_registry_id
+  automations:
+    - id: "example"
+      alias: Clean Kitchen
+      mode: single
+      triggers:
+        - trigger: time
+          at: "09:00:00"
+          weekday: [mon, fri]
+      conditions:
+        - condition: numeric_state
+          entity_id: sensor.old_battery
+          above: 90
+      actions:
+        - action: select.select_option
+          target:
+            entity_id: select.old_kitchen
+          data:
+            option: Two Passes
+        - action: vacuum.start
+          target:
+            entity_id: vacuum.old_robot
+        - action: select.select_option
+          target:
+            entity_id: select.old_kitchen
+          data:
+            option: Don't Clean
+```
+
+Explicit legacy robot bindings protect against assigning a routine to the wrong
+vacuum. The importer validates one weekly time trigger, a single numeric-state
+battery threshold or equivalent battery device condition, and the exact
+select/start/reset sequence. It rejects unknown selectors, ambiguous or disabled
+helpers, unsupported steps, adjacent/overlapping blocks and midnight-crossing
+or sub-minute triggers, rather than attempting a partial import. Original automation
+IDs must be strings. The target identity is the existing verified mapping.
+
+Preview (`confirm: false`) generates a deterministic plan without saving or
+updating any helper. Verify each target, start time, weekday, pass count and
+threshold. Repeat with `confirm: true` to stage the plan in the integration
+configuration; staging does not update any native schedule. A different staged
+plan is not silently replaced (plan replacement is not implemented yet).
+
+In the schedule card, Refresh displays the staged plan and verifies each native
+helper against the registry. Click Import staged routines and confirm to apply.
+Only empty helpers can be updated; exact matches are skipped, and conflicting,
+nonempty or disabled helpers block the batch. Each update is preceded by a
+fresh schedule/list check. The card uses the native schedule/update API, preserving
+helper IDs, name and icon. Import uses one-minute blocks beginning at the original
+trigger time, with scalar block metadata (rcm_passes, rcm_battery_above,
+rcm_source_id). The one-minute duration is a trigger window, not a cleaning duration.
+
+Native schedule updates are not transactional; if an error occurs mid-batch,
+review the status and retry after refreshing. Use a single administrator browser
+session and avoid editing the helpers concurrently. An exact previously imported
+block set is safe to retry; manual modifications are not overwritten.
+
+The source automations remain untouched, and cleaning execution is still disabled
+in this integration. Existing independent automations may still run as configured.
+No cleaning service is called by import. The optional manual resource fallback
+URL is /roomba_cleaning/schedule-card.js?v=0.3.0.

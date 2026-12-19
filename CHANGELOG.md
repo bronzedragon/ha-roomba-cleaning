@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- Add strict administrator-only preview and staging of exported Rest980 scheduled automations.
+- Preserve trigger weekdays, start time, pass count, battery threshold and source automation ID.
+- Import one-minute native schedule blocks into verified empty helpers through the dashboard card.
+- Reject conflicting or nonempty helpers and skip exact matches on retry.
+- Existing automations remain unchanged; cleaning execution remains disabled.
+
 ## 0.2.5
 - Open the provisioning gate only for a complete, available and conflict-free migrated inventory.
 - Create empty native helpers after explicit administrator confirmation; recognize both legacy and native markers.

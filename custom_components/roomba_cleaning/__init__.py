@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from .coordinator import InventoryCoordinator
 from .const import DOMAIN
 from .migration_service import SERVICE, register_migration_service
+from .import_service import IMPORT_SERVICE, register_import_service
 from .resources import async_ensure_resource
 from .const import VERSION
 
@@ -35,6 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     register_migration_service(hass, entry)
+    register_import_service(hass, entry)
     return True
 
 
@@ -43,5 +45,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.services.async_remove(DOMAIN, SERVICE)
+        hass.services.async_remove(DOMAIN, IMPORT_SERVICE)
     return unloaded
 

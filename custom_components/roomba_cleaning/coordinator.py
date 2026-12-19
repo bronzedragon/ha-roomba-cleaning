@@ -4,6 +4,7 @@ import logging
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from .migration import MAPPING_DATA
+from .automation_import import IMPORT_DATA
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN, SCAN_INTERVAL
@@ -25,5 +26,6 @@ class InventoryCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self) -> dict:
         inventory = await discover(self.hass, dict(self.entry.data.get(MAPPING_DATA, {})))
         inventory["resource_registration_status"] = self.resource_status
+        inventory["automation_import_plan"] = self.entry.data.get(IMPORT_DATA)
         return inventory
 
