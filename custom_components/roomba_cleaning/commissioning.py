@@ -5,26 +5,70 @@ CONFIRMATION = "START CLEANING NOW"
 COOLDOWN_SECONDS = 300
 
 
-def legacy_gate(plan, observations):
-    """Match imported automation IDs by registry identity or explicit state ID."""
+LEGACY_REMOVAL_DATA = "legacy_removal_acknowledgement"
+REMOVAL_CONFIRMATION = "LEGACY AUTOMATIONS DELETED"
+LEGACY_READY_STATES = frozenset(("disabled", "removed_acknowledged"))
+
+
+def legacy_gate(plan, observations, acknowledgement=None):
+    """Match imported IDs against runtime states and registry-only entries.
+
+    Acknowledgement is scoped to one exact import plan and explicit removed IDs.
+    It authorizes absence only; it never overrides an observed entity's state.
+    """
     sources = [s for r in (plan or {}).get("rows", []) for s in r.get("sources", [])]
     ids = [s.get("id") for s in sources]
     if not ids or len(set(ids)) != len(ids) or len(ids) != plan.get("automation_count"):
         return {"ready": False, "status": "import_plan_missing_or_invalid", "rows": []}
+    plan_id = plan.get("id")
+    approved = set()
+    if (isinstance(acknowledgement, dict) and isinstance(plan_id, str) and plan_id
+            and acknowledgement.get("plan_id") == plan_id
+            and isinstance(acknowledgement.get("removed_ids"), list)
+            and all(isinstance(i, str) for i in acknowledgement["removed_ids"])):
+        approved = set(acknowledgement["removed_ids"]) & set(ids)
     rows = []
     for source in sources:
         matches = [o for o in observations if source["id"] in o["ids"]]
-        if len(matches) != 1:
+        if not matches:
             rows.append({"id": source["id"], "alias": source["alias"],
-                         "status": "missing" if not matches else "ambiguous"})
+                         "status": "removed_acknowledged" if source["id"] in approved else "missing"})
+            continue
+        if len(matches) != 1:
+            rows.append({"id": source["id"], "alias": source["alias"], "status": "ambiguous"})
             continue
         observation = matches[0]
-        status = "disabled" if observation["state"] == "off" and observation["current"] == 0 else "not_disabled"
+        if observation.get("registry_only"):
+            status = "registry_only"
+        else:
+            status = "disabled" if observation["state"] == "off" and observation["current"] == 0 else "not_disabled"
         rows.append({"id": source["id"], "alias": source["alias"],
                      "entity_id": observation["entity_id"], "state": observation["state"],
                      "current": observation["current"], "status": status})
-    ready = all(r["status"] == "disabled" for r in rows)
-    return {"ready": ready, "status": "ready" if ready else "blocked", "rows": rows}
+    ready = all(r["status"] in LEGACY_READY_STATES for r in rows)
+    return {"ready": ready, "status": "ready" if ready else "blocked",
+            "plan_id": plan_id,
+            "acknowledged_removed_count": sum(r["status"] == "removed_acknowledged" for r in rows),
+            "rows": rows}
+
+
+def build_removal_acknowledgement(plan, unacknowledged_gate, expected_plan_id, now):
+    """Approve only IDs absent from both state and registry, never unavailable IDs."""
+    if (not isinstance(plan, dict) or not expected_plan_id
+            or plan.get("id") != expected_plan_id
+            or unacknowledged_gate.get("plan_id") != expected_plan_id
+            or unacknowledged_gate.get("status") not in ("ready", "blocked")):
+        raise ValueError("Import plan changed or automation runtime is not ready; inspect the gate")
+    rows = unacknowledged_gate["rows"]
+    if not rows or len(rows) != plan.get("automation_count"):
+        raise ValueError("Import plan or automation observations are incomplete")
+    issues = [r["alias"] + ": " + r["status"] for r in rows if r["status"] not in ("missing", "disabled")]
+    if issues:
+        raise ValueError("Cannot acknowledge removal while legacy entries are unresolved or active: " + ", ".join(issues))
+    removed = sorted(r["id"] for r in rows if r["status"] == "missing")
+    if not removed:
+        raise ValueError("No absent imported legacy automations to acknowledge")
+    return {"plan_id": expected_plan_id, "removed_ids": removed, "acknowledged_at": now.isoformat()}
 
 
 def select_group(preview, robot_entity_id, expected_rooms, expected_passes):

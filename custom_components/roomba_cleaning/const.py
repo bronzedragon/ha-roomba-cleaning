@@ -6,4 +6,4 @@ PROVIDER = "roomba_rest980"
 SCAN_INTERVAL = timedelta(seconds=30)
 
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"

@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.6.0: native schedule management.
+/* Roomba Cleaning Manager 0.6.1: native schedule management.
  * Uses the current authenticated Home Assistant frontend session.
  * Imports into verified empty helpers only; never deletes schedules.
  */

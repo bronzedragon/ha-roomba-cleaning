@@ -353,8 +353,8 @@ threshold, current inventory/schedule integrity, and imported legacy
 automation states by ID. Missing/ambiguous automation IDs, enabled or
 running automations, disabled controls, unknown battery, unknown helpers,
 and any schedule mismatch block submission. The inventory diagnostic
-attribute `legacy_automation_gate` shows verification results. Deleted
-legacy automations are not treated as proven disabled in this milestone.
+attribute `legacy_automation_gate` shows verification results. In 0.6.0, deleted
+legacy automations were not treated as proven disabled. See the 0.6.1 acknowledgement workflow below.
 One attempt is persisted per robot prior to provider submission, with a
 five-minute cooldown; failed or unknown outcomes are not automatically
 retried. A completed provider service call is not proof of mission success.
@@ -365,4 +365,29 @@ installed; with legacy routines off there is no scheduled cleaning until
 the next milestone, so re-enable the old routines if you need them before
 cutover (and turn them off again before commissioning).
 
-Resource fallback: /roomba_cleaning/schedule-card.js?v=0.6.0.
+Resource fallback: /roomba_cleaning/schedule-card.js?v=0.6.1.
+
+### Deleted legacy automation acknowledgement (0.6.1)
+
+If you permanently removed the imported automations instead of switching them
+off, inspect the inventory's `legacy_automation_gate` attribute. If the rows
+show `missing` (or `disabled` for retained automations), use the read-only
+migration acknowledgement action:
+
+```yaml
+action: roomba_cleaning.acknowledge_legacy_removal
+data:
+  plan_id: "<exact plan_id from legacy_automation_gate>"
+  confirmation: LEGACY AUTOMATIONS DELETED
+```
+
+This action stores the admin's explicit confirmation of the IDs absent from
+both the Home Assistant state machine and entity registry. It does not delete,
+disable or run anything; it never bypasses a live or registry-only entry.
+Unavailable, ambiguous, enabled or running automations, incomplete runtime
+startup, and changed import plans are not accepted. A reappearing automation
+is evaluated by its actual current state and never by the saved acknowledgement.
+A successful acknowledgement survives restarts and results in
+`removed_acknowledged` for each still-absent approved ID. It does not enable
+automatic scheduling. Continue the 0.6.0 commissioning workflow after verifying
+that `legacy_automation_gate.ready` is true.

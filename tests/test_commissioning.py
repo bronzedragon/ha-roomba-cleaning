@@ -11,10 +11,10 @@ package = types.ModuleType("rcm_commission_test")
 package.__path__ = [str(root)]
 sys.modules[package.__name__] = package
 from rcm_commission_test.commissioning import (
-    legacy_gate, select_group, verify_observation, check_cooldown,
+    legacy_gate, build_removal_acknowledgement, select_group, verify_observation, check_cooldown,
 )
 
-PLAN = {"automation_count": 2, "rows": [
+PLAN = {"id": "plan-fingerprint", "automation_count": 2, "rows": [
     {"sources": [{"alias": "Clean Hall", "id": "1"}]},
     {"sources": [{"alias": "Clean Bath", "id": "2"}]},
 ]}
@@ -51,6 +51,57 @@ class LegacyGateTests(unittest.TestCase):
     def test_missing_or_incomplete_plan(self):
         self.assertFalse(legacy_gate(None, OBS)["ready"])
         self.assertFalse(legacy_gate({**PLAN, "automation_count": 3}, OBS)["ready"])
+
+
+    def test_acknowledged_absence_is_plan_scoped(self):
+        now = datetime(2026, 12, 18, 21, tzinfo=timezone.utc)
+        ack = build_removal_acknowledgement(PLAN, legacy_gate(PLAN, []), PLAN["id"], now)
+        self.assertEqual(ack["removed_ids"], ["1", "2"])
+        gate = legacy_gate(PLAN, [], ack)
+        self.assertTrue(gate["ready"])
+        self.assertEqual(gate["acknowledged_removed_count"], 2)
+        self.assertEqual(gate["rows"][0]["status"], "removed_acknowledged")
+        self.assertFalse(legacy_gate({**PLAN, "id": "new-plan"}, [], ack)["ready"])
+
+    def test_reappearing_automation_never_bypassed(self):
+        ack = {"plan_id": PLAN["id"], "removed_ids": ["1", "2"]}
+        for updates in ({"state": "on"}, {"state": "unavailable"},
+                        {"state": "off", "current": 1},
+                        {"registry_only": True, "state": None, "current": None}):
+            observation = {**OBS[0], **updates}
+            self.assertFalse(legacy_gate(PLAN, [observation], ack)["ready"])
+        gate = legacy_gate(PLAN, [OBS[0]], ack)
+        self.assertTrue(gate["ready"])
+        self.assertEqual(gate["rows"][0]["status"], "disabled")
+        self.assertFalse(legacy_gate(PLAN, [OBS[0], OBS[0]], ack)["ready"])
+
+    def test_partial_acknowledgement(self):
+        now = datetime(2026, 12, 18, 21, tzinfo=timezone.utc)
+        ack = build_removal_acknowledgement(PLAN, legacy_gate(PLAN, OBS[:1]), PLAN["id"], now)
+        self.assertEqual(ack["removed_ids"], ["2"])
+        self.assertTrue(legacy_gate(PLAN, OBS[:1], ack)["ready"])
+        self.assertFalse(legacy_gate(PLAN, [], ack)["ready"])
+
+    def test_ack_rejects_live_unavailable_registry_only_and_ambiguous(self):
+        now = datetime(2026, 12, 18, 21, tzinfo=timezone.utc)
+        for observations in [
+            [{**OBS[0], "state": "on"}],
+            [{**OBS[0], "state": "unavailable"}],
+            [{**OBS[0], "registry_only": True, "state": None, "current": None}],
+            [OBS[0], OBS[0]],
+        ]:
+            with self.assertRaises(ValueError):
+                build_removal_acknowledgement(PLAN, legacy_gate(PLAN, observations), PLAN["id"], now)
+
+    def test_ack_requires_ready_runtime_and_matching_plan(self):
+        now = datetime(2026, 12, 18, 21, tzinfo=timezone.utc)
+        gate = legacy_gate(PLAN, [])
+        with self.assertRaises(ValueError):
+            build_removal_acknowledgement(PLAN, gate, "different-plan", now)
+        with self.assertRaises(ValueError):
+            build_removal_acknowledgement(PLAN, {**gate, "status": "automation_runtime_not_ready"}, PLAN["id"], now)
+        with self.assertRaises(ValueError):
+            build_removal_acknowledgement(PLAN, legacy_gate(PLAN, OBS), PLAN["id"], now)
 
 
 class GroupTests(unittest.TestCase):

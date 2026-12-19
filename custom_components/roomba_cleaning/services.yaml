@@ -115,3 +115,18 @@ commission_cleaning:
       required: true
       selector:
         text:
+
+acknowledge_legacy_removal:
+  name: Acknowledge deleted legacy cleaning automations
+  description: Confirm removal of absent imported automation IDs for this exact migration plan. No automation or cleaning commands are executed.
+  fields:
+    plan_id:
+      name: Staged legacy import plan ID
+      required: true
+      selector:
+        text:
+    confirmation:
+      name: Type LEGACY AUTOMATIONS DELETED
+      required: true
+      selector:
+        text:

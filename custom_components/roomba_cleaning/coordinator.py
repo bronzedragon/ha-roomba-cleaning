@@ -8,6 +8,7 @@ from .automation_import import IMPORT_DATA
 from .schedule_management import CONTROL_DATA, control_update
 from .schedule_sync import async_sync_schedules
 from .commission_service import observe_legacy
+from .commissioning import LEGACY_REMOVAL_DATA
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -34,7 +35,8 @@ class InventoryCoordinator(DataUpdateCoordinator):
         await async_sync_schedules(self.hass, inventory,
                                    dict(self.entry.data.get(CONTROL_DATA, {})),
                                    inventory["automation_import_plan"])
-        inventory["legacy_automation_gate"] = observe_legacy(self.hass, inventory["automation_import_plan"])
+        inventory["legacy_automation_gate"] = observe_legacy(
+            self.hass, inventory["automation_import_plan"], self.entry.data.get(LEGACY_REMOVAL_DATA))
         inventory["manual_commissioning_available"] = True
         return inventory
 

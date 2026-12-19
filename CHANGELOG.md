@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+- Add an administrator-only acknowledgement for permanently deleted legacy automation IDs, scoped to the exact staged import plan.
+- Match registry-only entries as well as runtime states; unavailable, ambiguous, running and enabled entries still block commissioning.
+- Reject acknowledgement before Home Assistant and its automation runtime are ready.
+- Preserve schedules and controls; automatic execution remains disabled.
+
 ## 0.6.0
 - Add explicit administrator-only one-time room-group commissioning using the existing dry-run planner.
 - Verify all imported legacy automation IDs are uniquely resolved, off and not running before submitting.
