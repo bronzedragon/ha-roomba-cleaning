@@ -9,6 +9,8 @@ from homeassistant.core import HomeAssistant
 from .coordinator import InventoryCoordinator
 from .const import DOMAIN
 from .migration_service import SERVICE, register_migration_service
+from .resources import async_ensure_resource
+from .const import VERSION
 
 PLATFORMS = [Platform.SENSOR]
 
@@ -28,6 +30,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the read-only inventory."""
     coordinator = InventoryCoordinator(hass, entry)
+    coordinator.resource_status = await async_ensure_resource(hass, VERSION)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

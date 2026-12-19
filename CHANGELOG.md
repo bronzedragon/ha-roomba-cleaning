@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+- Open the provisioning gate only for a complete, available and conflict-free migrated inventory.
+- Create empty native helpers after explicit administrator confirmation; recognize both legacy and native markers.
+- Detect orphaned marked helpers without removing them.
+- Attempt automatic Lovelace resource registration and version updates, with manual fallback.
+- Keep robot cleaning execution disabled and leave existing schedules and automations unchanged.
+
 ## 0.2.4
 - Add administrator-only preview and explicit confirmation of legacy-to-native identity mappings.
 - Persist one-to-one mappings across restarts and recognize old and native helper markers.

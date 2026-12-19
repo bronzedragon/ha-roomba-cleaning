@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.2.4: native schedule provisioning.
+/* Roomba Cleaning Manager 0.2.5: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Never updates or deletes existing schedules.
  */
@@ -29,22 +29,33 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     );
   }
   matches(item, room) {
-    const marker = room.schedule_marker;
-    if (!/^rcm_[a-f0-9]{20}$/.test(marker || "")) return false;
-    return new RegExp("(?:^|_)" + marker + "(?:_[0-9]+)?$").test(item.id || "");
+    return [room.schedule_marker, room.native_schedule_marker].some(marker =>
+      /^rcm_[a-f0-9]{20}$/.test(marker || "") &&
+      new RegExp("(?:^|_)" + marker + "(?:_[0-9]+)?$").test(item.id || "")
+    );
   }
   status(room) {
     if (room.identity_status === "provisional") return "Zone identity pending";
     if (room.schedule_status === "migration_pending") return "Migration pending";
-    if (room.schedule_status === "migration_linked") return "Mapped · helper registered";
-    if (room.schedule_status === "migration_missing") return "Mapped · no helper";
     if (room.schedule_status === "conflict") return "Conflict";
     if (!this._items) return "Not checked";
     const hits = this._items.filter(item => this.matches(item, room));
-    if (hits.length > 1) return "Conflict";
-    if (hits.length === 1) return "Exists";
-    if (room.schedule_candidates?.length) return "Registry conflict";
+    const registered = room.schedule_candidates || [];
+    if (hits.length > 1 || registered.length > 1) return "Conflict";
+    if (registered.length && (!hits.length || registered[0].storage_id !== hits[0].id)) return "Registry conflict";
+    if (hits.length === 1) return registered[0]?.disabled ? "Disabled helper" : "Exists";
     return room.available ? "Missing" : "Unavailable";
+  }
+  eligible(room) {
+    return room.provision_allowed === true && room.available &&
+      /^rcm_[a-f0-9]{20}$/.test(room.creation_marker || "") &&
+      this.status(room) === "Missing";
+  }
+  canCreate() {
+    return !this._busy && this._hass?.user?.is_admin && this._items &&
+      this._inventory?.attributes?.schedule_provisioning_paused === false &&
+      this.rooms().some(r => this.eligible(r)) &&
+      !this.rooms().some(r => ["Conflict", "Registry conflict"].includes(this.status(r)));
   }
   async refresh() {
     if (this._busy) return;
@@ -64,26 +75,30 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     }
   }
   async provision() {
-    if (this._busy || !this._hass?.user?.is_admin || this._inventory?.attributes?.schedule_provisioning_paused !== false) return;
-    if (!window.confirm("Create empty schedules for available rooms without a generated schedule? Existing schedules will not be changed.")) return;
+    if (!this.canCreate()) return;
+    const count = this.rooms().filter(r => this.eligible(r)).length;
+    if (!window.confirm("Create up to " + count + " empty schedules? Review any manually named existing helpers first. No existing schedules or automations will be changed.")) return;
     this._busy = true;
     this.render();
     let created = 0;
     try {
-      const rooms = this.rooms();
-      const markers = rooms.map(r => r.schedule_marker);
-      for (const room of rooms) {
-        // Refresh before each create; never trust stale browser collection data.
+      const keys = this.rooms().filter(r => this.eligible(r)).map(r => r.key);
+      for (const key of keys) {
         const items = await this._hass.callWS({type:"schedule/list"});
         if (!Array.isArray(items)) throw new Error("Unexpected schedule/list response");
         this._items = items;
-        if (this._inventory?.attributes?.schedule_provisioning_paused !== false) throw new Error("Provider migration pending");
-        if (!room.provision_allowed || !room.available || !/^rcm_[a-f0-9]{20}$/.test(room.schedule_marker || "")
-            || markers.filter(m => m === room.schedule_marker).length !== 1
-            || this.status(room) !== "Missing") continue;
+        if (this._inventory?.attributes?.schedule_provisioning_paused !== false) throw new Error("Provisioning gate closed");
+        const rooms = this.rooms();
+        if (rooms.some(r => ["Conflict", "Registry conflict"].includes(this.status(r)))) throw new Error("Schedule conflict");
+        const matches = rooms.filter(r => r.key === key);
+        if (matches.length !== 1) throw new Error("Target disappeared or became ambiguous");
+        const room = matches[0];
+        if (!this.eligible(room)) continue;
+        const owners = rooms.filter(r => [r.schedule_marker, r.native_schedule_marker].includes(room.creation_marker));
+        if (owners.length !== 1) throw new Error("Marker collision");
         const payload = {
           type:"schedule/create",
-          name: room.name.trim() + " Schedule " + room.schedule_marker,
+          name: room.robot + " " + room.name.trim() + " Schedule " + room.creation_marker,
           icon:"mdi:calendar-clock",
           monday:[], tuesday:[], wednesday:[], thursday:[],
           friday:[], saturday:[], sunday:[]
@@ -119,9 +134,9 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button></div><p id="message" role="status"></p><div id="rooms"></div></ha-card>`;
     const rooms = this.rooms();
     root.getElementById("summary").textContent = rooms.length + " discovered targets; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
-    root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused until provider migration is complete. " + this._message : this._message;
+    root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused: " + (this._inventory.attributes.schedule_provisioning_reason || "migration pending") + ". " + this._message : this._message;
     root.getElementById("refresh").disabled = this._busy || !this._hass;
-    root.getElementById("create").disabled = this._busy || !this._hass?.user?.is_admin || !this._items || !rooms.length || this._inventory?.attributes?.schedule_provisioning_paused !== false;
+    root.getElementById("create").disabled = !this.canCreate();
     root.getElementById("refresh").onclick = () => this.refresh();
     root.getElementById("create").onclick = () => this.provision();
     root.getElementById("helpers").onclick = () => { window.location.assign("/config/helpers"); };
@@ -130,7 +145,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       const line = document.createElement("div");
       line.className = "room";
       const name = document.createElement("span");
-      name.textContent = room.name;
+      name.textContent = room.robot + " · " + room.name + (room.target_type === "zone" ? " (zone)" : "");
       const status = document.createElement("span");
       status.className = "status";
       status.textContent = this.status(room);

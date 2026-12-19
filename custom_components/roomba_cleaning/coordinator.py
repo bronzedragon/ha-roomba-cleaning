@@ -23,5 +23,7 @@ class InventoryCoordinator(DataUpdateCoordinator):
         )
 
     async def _async_update_data(self) -> dict:
-        return await discover(self.hass, dict(self.entry.data.get(MAPPING_DATA, {})))
+        inventory = await discover(self.hass, dict(self.entry.data.get(MAPPING_DATA, {})))
+        inventory["resource_registration_status"] = self.resource_status
+        return inventory
 

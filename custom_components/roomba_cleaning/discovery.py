@@ -11,6 +11,7 @@ from .model import classify_options, matches_schedule_id, normalize_plus_rooms, 
 
 from .plus_cache import cached_clean_zones
 from .migration import reconcile
+from .provisioning import apply_gate
 
 _LOGGER = logging.getLogger(__name__)
 PLUS = "roomba_plus"
@@ -135,13 +136,12 @@ async def discover(hass: HomeAssistant, mappings: dict | None = None) -> dict:
         if item.platform == "schedule" and item.entity_id.startswith("schedule.")
     ]
     all_rooms = [room for robot in robots for room in robot["rooms"]]
-    migration_pending = bool(mappings) or any(robot["provider"] == PLUS for robot in robots)
     legacy_rooms = [room for robot in robots if robot["provider"] == PROVIDER for room in robot["rooms"]]
     markers = [schedule_marker(room["key"]) for room in legacy_rooms]
     linked = set()
     for room in legacy_rooms:
         room["provider"] = PROVIDER
-        room["provision_allowed"] = not migration_pending
+        room["provision_allowed"] = False
         marker = schedule_marker(room["key"])
         candidates = [
             item for item in schedules
@@ -168,10 +168,10 @@ async def discover(hass: HomeAssistant, mappings: dict | None = None) -> dict:
         for item in schedules
     ]
     linked.update(reconcile(inventory, mappings or {}, schedule_rows))
+    apply_gate(inventory, schedule_rows)
     return {
         **inventory,
         "schedule_count": len(linked),
-        "schedule_provisioning_paused": migration_pending,
         "schedule_migration_pending_count": sum(r["schedule_status"] == "migration_pending" for r in all_rooms),
         "schedule_missing_count": sum(r["schedule_status"] in ("missing", "migration_missing") for r in all_rooms),
         "schedule_conflict_count": sum(r["schedule_status"] == "conflict" for r in all_rooms),

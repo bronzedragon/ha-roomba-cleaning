@@ -62,7 +62,8 @@ def register_migration_service(hass, entry):
             return {
                 "confirmed": call.data["confirm"],
                 "mapping_count": len(proposed),
-                "schedule_provisioning_paused": True,
+                "schedule_provisioning_paused": (preview if call.data["confirm"] else inventory)["schedule_provisioning_paused"],
+                "proposed_provisioning_paused": preview["schedule_provisioning_paused"],
                 "mappings": results,
             }
 

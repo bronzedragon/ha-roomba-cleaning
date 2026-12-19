@@ -114,3 +114,48 @@ migration_orphaned_keys, plus per-target legacy_key, legacy_entity_id, native_sc
 and schedule_status (migration_linked, migration_missing, conflict or migration_pending).
 The optional card URL is /roomba_cleaning/schedule-card.js?v=0.2.4.
 No schedules are imported, enabled, changed or deleted; no cleaning commands run.
+
+## v0.2.5 — Provisioning after verified identity migration
+
+The inventory opens the helper provisioning gate only when the complete current robot
+inventory is available, all Roomba+ targets have confirmed native mappings, and no
+unresolved identities, conflicting helpers, mixed providers or orphaned mappings remain.
+Legacy-only installations remain supported. Newly discovered unmapped targets close
+the gate until reconciled; a native-only onboarding flow is a later milestone.
+The schedule card still requires administrator confirmation and a fresh native
+schedule/list check before each create. New empty schedules use the native identity
+marker and robot-qualified display names. Existing legacy and native helper markers
+are recognized; existing helpers are never changed. Unmarked manual helpers are not
+automatically adopted: review them before creating missing schedules. Use one browser
+session at a time; native collection create is not an atomic compare-and-create API.
+
+When Lovelace uses its storage-managed resource collection, the integration attempts to
+register the bundled schedule-card.js module automatically or update a single existing
+matching relative URL to the installed version. Existing unrelated resources are left
+alone. No direct .storage file edits occur. Duplicate or incompatible matching resource
+entries are reported rather than silently deleted. This uses an isolated HA internal
+collection adapter; unsupported versions and YAML resource mode require manual fallback.
+Resource registration is attempted at integration setup and is not removed on unload,
+so dashboard references are not silently broken. In YAML mode set the resource yourself:
+```yaml
+lovelace:
+  resource_mode: yaml
+  resources:
+    - url: /roomba_cleaning/schedule-card.js?v=0.2.5
+      type: module
+```
+
+For storage mode, use Settings > Dashboards > Resources if the automatic registration
+status indicates a fallback. Add the card manually:
+```yaml
+type: custom:roomba-cleaning-schedule-card
+entity: sensor.roomba_cleaning_manager_inventory
+```
+Refresh the card, review existing helpers, then choose Create missing schedules.
+The inventory should eventually report all intended helpers linked. Schedule content,
+battery conditions, pass counts, automation imports and robot execution are unchanged.
+
+New diagnostics: schedule_provisioning_reason, schedule_orphan_candidates,
+cleaning_execution_enabled (always false), resource_registration_status and per-target
+creation_marker. Existing schedule associations are advisory until verified through
+the native collection by the card.
