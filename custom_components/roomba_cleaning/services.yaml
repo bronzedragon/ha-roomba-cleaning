@@ -34,3 +34,37 @@ import_legacy_automations:
       default: false
       selector:
         boolean:
+
+set_schedule_controls:
+  name: Configure schedule controls
+  description: Change schedule permissions or target policy overrides. Does not execute cleaning.
+  fields:
+    scope:
+      required: true
+      selector:
+        select:
+          options:
+            - global
+            - robot
+            - target
+    key:
+      description: Stable robot or native target identity; omit for global.
+      selector:
+        text:
+    enabled:
+      selector:
+        boolean:
+    passes:
+      description: Target override (1 or 2); null clears the override in YAML mode.
+      selector:
+        number:
+          min: 1
+          max: 2
+          step: 1
+    battery_above:
+      description: Target battery threshold override (exclusive); null clears the override in YAML mode.
+      selector:
+        number:
+          min: 0
+          max: 99
+          step: 1

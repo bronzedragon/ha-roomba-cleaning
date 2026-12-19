@@ -246,3 +246,55 @@ integration registers the resource automatically where supported; if necessary,
 manually use /roomba_cleaning/schedule-card.js?v=0.3.1 as a JavaScript module.
 The manual card configuration documented above remains supported. This update
 does not change or clear an existing staged import plan.
+
+## v0.4.0 — Schedule management and synchronization
+
+The integration reads current native schedule contents through
+`schedule.get_schedule` at each inventory refresh (normally every 30 seconds).
+The weekly helper schedule remains the source of truth. Native edits are reflected
+in the manager; an edited imported schedule is flagged rather than restored.
+Only RCM block metadata is copied into diagnostics; unrelated native data remains
+untouched. Unavailable, malformed or ambiguous responses do not authorize cleaning.
+
+The integration creates native switch entities for the master, each discovered
+Roomba+ robot and each native target. Their identities are stable within the manager
+config entry. Master scheduling permission defaults OFF; robot and target permissions
+default ON. The master and individual switches are only scheduling permissions —
+**this build does not execute any cleaning, even when all switches are on.**
+Newly discovered native targets receive a control but remain flagged as mapping
+pending until explicitly reconciled; absent targets' controls are retained and
+unavailable. Existing helper IDs and names are not rewritten after target renames.
+
+Each target may override passes (1 or 2) and exclusive battery threshold (0–99).
+An explicit target override wins over native block metadata; otherwise the block's
+`rcm_passes` and `rcm_battery_above` are used, falling back to 2 passes and >90%.
+Clearing overrides restores the block/default policy. These are policy previews
+only; no robot commands are implemented. The card shows weekly blocks grouped by
+robot with expandable settings per room, and retains the old provisioning/import
+workflow under Schedule maintenance and migration.
+
+Example admin action (replace the key with an actual inventory target identity):
+```yaml
+action: roomba_cleaning.set_schedule_controls
+data:
+  scope: target
+  key: "<native target key>"
+  enabled: true
+  passes: 2
+  battery_above: 90
+```
+To clear use `passes: null` or `battery_above: null` in YAML. The global scope
+omits the key; robot and target scopes use their stable inventory keys. Changes
+persist in the manager config entry without editing schedules or automations.
+
+Diagnostics: schedule_master_enabled, schedule_synced_count,
+schedule_configured_count, schedule_weekly_block_count, schedule_invalid_count,
+schedule_unsynced_count, schedule_sync_status, schedule_new_native_targets,
+schedule_next_enabled_start, and per-target schedule_week, schedule_enabled,
+schedule_effective_enabled, schedule_next_start, schedule_import_baseline and
+policy overrides. Next-start calculations are a local-time preview (first
+occurrence at repeated DST times, nonexistent times skipped). No scheduling
+events are dispatched. The legacy routines retain their existing independent
+behavior; disable them only after the execution milestone is validated.
+
+Resource fallback: /roomba_cleaning/schedule-card.js?v=0.4.0.

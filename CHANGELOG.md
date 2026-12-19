@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+- Add persistent global, robot and native-target scheduling permission switches.
+- Read native schedule contents and detect changes to imported blocks without rewriting helpers.
+- Add target pass and battery-threshold overrides, weekly schedule previews and next-start diagnostics.
+- Group the management card by robot and collapse provisioning/import tools into maintenance.
+- Flag new native targets pending reconciliation; retain unavailable controls and orphaned helpers.
+- Keep all cleaning execution disabled.
+
 ## 0.3.1
 - Register the bundled card in the Lovelace Add card picker.
 - Supply the default inventory sensor configuration and avoid duplicate picker entries.

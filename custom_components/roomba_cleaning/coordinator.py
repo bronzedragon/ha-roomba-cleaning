@@ -5,6 +5,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from .migration import MAPPING_DATA
 from .automation_import import IMPORT_DATA
+from .schedule_management import CONTROL_DATA, control_update
+from .schedule_sync import async_sync_schedules
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN, SCAN_INTERVAL
@@ -27,5 +30,19 @@ class InventoryCoordinator(DataUpdateCoordinator):
         inventory = await discover(self.hass, dict(self.entry.data.get(MAPPING_DATA, {})))
         inventory["resource_registration_status"] = self.resource_status
         inventory["automation_import_plan"] = self.entry.data.get(IMPORT_DATA)
+        await async_sync_schedules(self.hass, inventory,
+                                   dict(self.entry.data.get(CONTROL_DATA, {})),
+                                   inventory["automation_import_plan"])
         return inventory
+
+    async def async_set_controls(self, scope, key=None, **changes):
+        """Persist a policy change without editing any schedule or automation."""
+        try:
+            updated = control_update(self.entry.data.get(CONTROL_DATA, {}), self.data or {},
+                                     scope, key, **changes)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.hass.config_entries.async_update_entry(
+            self.entry, data={**self.entry.data, CONTROL_DATA: updated})
+        await self.async_request_refresh()
 

@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.3.1: native schedule provisioning.
+/* Roomba Cleaning Manager 0.4.0: native schedule management.
  * Uses the current authenticated Home Assistant frontend session.
  * Imports into verified empty helpers only; never deletes schedules.
  */
@@ -9,6 +9,8 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     this._busy = false;
     this._message = "Refresh to inspect the native schedule collection.";
     this._items = null;
+    this._maintenanceOpen = false;
+    this._expanded = new Set();
   }
   setConfig(config) {
     this._entity = config.entity || "sensor.roomba_cleaning_manager_inventory";
@@ -68,6 +70,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       const items = await this._hass.callWS({type:"schedule/list"});
       if (!Array.isArray(items)) throw new Error("Unexpected schedule/list response");
       this._items = items;
+      if (this._hass?.callService && this._entity) await this._hass.callService("homeassistant", "update_entity", {entity_id: this._entity});
       this._message = "Native schedule collection checked.";
     } catch (error) {
       this._items = null;
@@ -209,6 +212,146 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       this.render();
     }
   }
+  async updateControls(scope, key, changes) {
+    if (this._busy || !this._hass?.user?.is_admin) return;
+    this._busy = true;
+    this.render();
+    try {
+      await this._hass.callService("roomba_cleaning", "set_schedule_controls",
+        {scope, ...(key ? {key} : {}), ...changes});
+      this._message = "Schedule control saved. Cleaning execution remains disabled.";
+    } catch (error) {
+      this._message = "Control update failed: " + (error.message || String(error));
+    } finally {
+      this._busy = false;
+      this.render();
+    }
+  }
+  element(tag, value, className) {
+    const el = document.createElement(tag);
+    if (value !== undefined) el.textContent = value;
+    if (className) el.className = className;
+    return el;
+  }
+  toggle(scope, key, enabled, label) {
+    const button = this.element("button", enabled ? "Enabled" : "Disabled", "toggle");
+    button.setAttribute("aria-label", label + (enabled ? ": enabled" : ": disabled"));
+    button.setAttribute("aria-pressed", String(!!enabled));
+    button.disabled = this._busy || !this._hass?.user?.is_admin;
+    button.onclick = () => this.updateControls(scope, key, {enabled: !enabled});
+    return button;
+  }
+  formatStart(iso) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    // Preserve the Home Assistant wall time supplied in the ISO timestamp,
+    // instead of shifting it to a potentially different browser time zone.
+    return iso.slice(0,10) + " " + iso.slice(11,16);
+  }
+  renderManagement(container) {
+    const attrs = this._inventory?.attributes;
+    if (!attrs || attrs.schedule_master_enabled === undefined) {
+      container.append(this.element("p", "Waiting for schedule-management inventory."));
+      return;
+    }
+    const master = this.element("div", undefined, "management-head");
+    const masterText = this.element("div");
+    masterText.append(this.element("strong", "Scheduled cleaning permission"),
+      this.element("p", "Robot execution is not enabled in this version."));
+    master.append(masterText, this.toggle("global", null, attrs.schedule_master_enabled, "Master scheduling"));
+    container.append(master, this.element("p",
+      (attrs.schedule_configured_count ?? 0) + " configured · " +
+      (attrs.schedule_synced_count ?? 0) + " synced · " +
+      (attrs.schedule_weekly_block_count ?? 0) + " weekly blocks"));
+    if (attrs.schedule_sync_status !== "complete") container.append(this.element("p", "Some schedule contents could not be read. Native helpers are unchanged."));
+    for (const robot of attrs.robots || []) {
+      if (robot.provider !== "roomba_plus") continue;
+      const head = this.element("div", undefined, "management-head robot-head");
+      head.append(this.element("h3", robot.name), this.toggle("robot", robot.key, robot.schedule_enabled, robot.name));
+      container.append(head);
+      const grid = this.element("div", undefined, "week-scroll");
+      const table = this.element("table", undefined, "week");
+      const header = this.element("tr");
+      for (const title of ["Target", "M", "T", "W", "T", "F", "S", "S"]) header.append(this.element("th", title));
+      table.append(header);
+      const rooms = [...robot.rooms].sort((a,b) => (b.schedule_block_count || 0) - (a.schedule_block_count || 0));
+      for (const room of rooms) {
+        const line = this.element("tr");
+        const name = this.element("td");
+        const expand = this.element("button", room.name + (room.target_type === "zone" ? " (zone)" : ""), "room-name");
+        expand.setAttribute("aria-expanded", String(this._expanded.has(room.key)));
+        expand.onclick = () => {
+          if (this._expanded.has(room.key)) this._expanded.delete(room.key);
+          else this._expanded.add(room.key);
+          this.render();
+        };
+        name.append(expand);
+        const hint = room.schedule_sync_status === "configured" ? (room.schedule_enabled ? "Enabled" : "Disabled") :
+          room.schedule_sync_status === "empty" ? "No times" : room.schedule_sync_status;
+        name.append(this.element("small", hint));
+        line.append(name);
+        for (const day of this.importDays) {
+          const cell = this.element("td");
+          const blocks = room.schedule_week?.[day];
+          if (blocks?.length) {
+            for (const b of blocks) {
+              const block = this.element("span", b.from.slice(0,5), "time-block");
+              block.title = b.from + "–" + b.to + " · " + b.effective_passes + " pass(es) · battery > " + b.effective_battery_above + "%";
+              if (!room.schedule_effective_enabled) block.classList.add("paused");
+              cell.append(block);
+            }
+          } else cell.textContent = blocks ? "·" : "—";
+          line.append(cell);
+        }
+        table.append(line);
+        if (this._expanded.has(room.key)) {
+          const detail = this.element("tr");
+          const cell = this.element("td");
+          cell.colSpan = 8;
+          const options = this.element("div", undefined, "policy");
+          const disabled = this._busy || !this._hass?.user?.is_admin || room.identity_status !== "native";
+          const roomToggle = this.toggle("target", room.key, room.schedule_enabled, room.name);
+          roomToggle.disabled = disabled;
+          options.append(roomToggle);
+          const passLabel = this.element("label", "Passes ");
+          const pass = this.element("select");
+          for (const [value, text] of [["", "Block/default"], ["1","One"], ["2","Two"]]) {
+            const option = this.element("option", text);
+            option.value = value;
+            pass.append(option);
+          }
+          pass.value = room.schedule_passes_override ?? "";
+          pass.disabled = disabled;
+          pass.onchange = () => this.updateControls("target", room.key, {passes: pass.value === "" ? null : Number(pass.value)});
+          passLabel.append(pass);
+          const batteryLabel = this.element("label", "Battery above (%) ");
+          const battery = this.element("input");
+          battery.type = "number";
+          battery.min = "0";
+          battery.max = "99";
+          battery.step = "1";
+          battery.placeholder = "Block/default";
+          battery.value = room.schedule_battery_above_override ?? "";
+          battery.disabled = disabled;
+          const save = this.element("button", "Save battery");
+          save.disabled = disabled;
+          save.onclick = () => {
+            if (battery.value !== "" && (!battery.checkValidity() || !Number.isFinite(Number(battery.value)))) return;
+            this.updateControls("target", room.key, {battery_above: battery.value === "" ? null : Number(battery.value)});
+          };
+          batteryLabel.append(battery);
+          options.append(passLabel, batteryLabel, save);
+          cell.append(options, this.element("p", "Next configured start: " + this.formatStart(room.schedule_next_start)));
+          if (room.schedule_import_baseline === "edited") cell.append(this.element("p", "Native schedule edited since import."));
+          detail.append(cell);
+          table.append(detail);
+        }
+      }
+      grid.append(table);
+      container.append(grid);
+    }
+  }
   render() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>
@@ -219,7 +362,27 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       button:disabled{opacity:.5;cursor:default}
       .room{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
       .status{color:var(--secondary-text-color);white-space:nowrap}
-    </style><ha-card><h2>Roomba Schedule Provisioning</h2><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button><button id="import">Import staged routines</button></div><p id="message" role="status"></p><div id="import-plan"></div><div id="rooms"></div></ha-card>`;
+      .management-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0}
+      .management-head h3{margin:0;font-size:16px}
+      .toggle[aria-pressed="true"]{color:var(--success-color,var(--primary-color));border-color:var(--success-color,var(--primary-color))}
+      .week-scroll{overflow-x:auto;margin-bottom:16px}
+      .week{border-collapse:collapse;width:100%;font-size:12px}
+      .week th,.week td{padding:6px 4px;border-bottom:1px solid var(--divider-color);text-align:center}
+      .week th:first-child,.week td:first-child{text-align:left}
+      .room-name{padding:3px 0;font-weight:500;text-align:left;border:none;background:transparent;white-space:normal}
+      .week small{display:block;color:var(--secondary-text-color);font-size:10px}
+      .time-block{display:block;padding:4px;margin:2px 0;border-radius:4px;background:var(--primary-color);color:var(--text-primary-color,white);white-space:nowrap}
+      .time-block.paused{background:var(--secondary-background-color);color:var(--secondary-text-color)}
+      .policy{display:flex;gap:8px;align-items:center;flex-wrap:wrap;text-align:left}
+      .policy select,.policy input{background:var(--card-background-color);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:4px;padding:6px}
+      .policy input{width:85px}
+      details{margin-top:12px}
+      summary{cursor:pointer;color:var(--secondary-text-color);padding:8px 0}
+    </style><ha-card><h2>Roomba Cleaning Manager</h2><div id="management"></div><p id="message" role="status"></p><details id="maintenance"><summary>Schedule maintenance and migration</summary><p id="summary"></p><div class="actions"><button id="refresh">Refresh</button><button id="create">Create missing schedules</button><button id="helpers">Manage helpers</button><button id="import">Import staged routines</button></div><div id="import-plan"></div><div id="rooms"></div></details></ha-card>`;
+    this.renderManagement(root.getElementById("management"));
+    const maintenance = root.getElementById("maintenance");
+    maintenance.open = this._maintenanceOpen;
+    maintenance.ontoggle = () => { this._maintenanceOpen = maintenance.open; };
     const rooms = this.rooms();
     root.getElementById("summary").textContent = rooms.length + " discovered targets; " + rooms.filter(r => this.status(r) === "Exists").length + " verified native schedules.";
     root.getElementById("message").textContent = this._inventory?.attributes?.schedule_provisioning_paused ? "Schedule creation paused: " + (this._inventory.attributes.schedule_provisioning_reason || "migration pending") + ". " + this._message : this._message;
@@ -270,7 +433,7 @@ if (!window.customCards.some(card => card.type === "roomba-cleaning-schedule-car
   window.customCards.push({
     type: "roomba-cleaning-schedule-card",
     name: "Roomba Cleaning Manager",
-    description: "Provision native cleaning schedules and review or apply staged routine imports.",
+    description: "Manage weekly cleaning schedules, permissions and per-target cleaning settings.",
     preview: false
   });
 }
