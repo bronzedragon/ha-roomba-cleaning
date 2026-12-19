@@ -236,3 +236,13 @@ The source automations remain untouched, and cleaning execution is still disable
 in this integration. Existing independent automations may still run as configured.
 No cleaning service is called by import. The optional manual resource fallback
 URL is /roomba_cleaning/schedule-card.js?v=0.3.0.
+
+## v0.3.1 — Card picker registration
+
+After restart and a full frontend reload, choose **Edit dashboard > Add card** and
+search for **Roomba Cleaning Manager**. The card supplies the default inventory
+sensor automatically. Existing manually configured cards are unchanged. The
+integration registers the resource automatically where supported; if necessary,
+manually use /roomba_cleaning/schedule-card.js?v=0.3.1 as a JavaScript module.
+The manual card configuration documented above remains supported. This update
+does not change or clear an existing staged import plan.

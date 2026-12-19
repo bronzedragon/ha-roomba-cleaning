@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+- Register the bundled card in the Lovelace Add card picker.
+- Supply the default inventory sensor configuration and avoid duplicate picker entries.
+- Preserve staged import plans, schedules and automation configuration.
+
 ## 0.3.0
 - Add strict administrator-only preview and staging of exported Rest980 scheduled automations.
 - Preserve trigger weekdays, start time, pass count, battery threshold and source automation ID.

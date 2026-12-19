@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.3.0: native schedule provisioning.
+/* Roomba Cleaning Manager 0.3.1: native schedule provisioning.
  * Uses the current authenticated Home Assistant frontend session.
  * Imports into verified empty helpers only; never deletes schedules.
  */
@@ -21,6 +21,9 @@ class RoombaCleaningScheduleCard extends HTMLElement {
       this._inventory = current;
       if (!this._busy) this.render();
     }
+  }
+  static getStubConfig() {
+    return {entity: "sensor.roomba_cleaning_manager_inventory"};
   }
   getCardSize() { return 5; }
   rooms() {
@@ -260,3 +263,14 @@ if (!customElements.get("roomba-cleaning-schedule-card")) {
   customElements.define("roomba-cleaning-schedule-card", RoombaCleaningScheduleCard);
 }
 
+
+// Advertise the bundled custom card in the native Add card picker.
+window.customCards = window.customCards || [];
+if (!window.customCards.some(card => card.type === "roomba-cleaning-schedule-card")) {
+  window.customCards.push({
+    type: "roomba-cleaning-schedule-card",
+    name: "Roomba Cleaning Manager",
+    description: "Provision native cleaning schedules and review or apply staged routine imports.",
+    preview: false
+  });
+}
