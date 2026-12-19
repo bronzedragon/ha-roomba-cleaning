@@ -68,3 +68,14 @@ set_schedule_controls:
           min: 0
           max: 99
           step: 1
+
+preview_cleaning:
+  name: Preview scheduled cleaning (dry run)
+  description: Read current schedules, simulate an exact local start, and return proposed actions and blockers. Never sends cleaning commands.
+  fields:
+    at:
+      name: Scheduled start (ISO timestamp)
+      description: Include the UTC offset, e.g. 2026-12-19T19:00:00-05:00.
+      required: true
+      selector:
+        text:

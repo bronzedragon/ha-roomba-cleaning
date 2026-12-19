@@ -12,6 +12,7 @@ from .migration_service import SERVICE, register_migration_service
 from .import_service import IMPORT_SERVICE, register_import_service
 from .control_service import CONTROL_SERVICE, register_control_service
 from .resources import async_ensure_resource
+from .preview_service import PREVIEW_SERVICE, register_preview_service
 from .const import VERSION
 
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
@@ -39,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     register_migration_service(hass, entry)
     register_import_service(hass, entry)
     register_control_service(hass, entry)
+    register_preview_service(hass, entry)
     return True
 
 
@@ -49,5 +51,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.services.async_remove(DOMAIN, SERVICE)
         hass.services.async_remove(DOMAIN, IMPORT_SERVICE)
         hass.services.async_remove(DOMAIN, CONTROL_SERVICE)
+        hass.services.async_remove(DOMAIN, PREVIEW_SERVICE)
     return unloaded
 

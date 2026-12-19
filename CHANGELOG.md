@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+- Add administrator-only dry-run preview for explicit schedule starts using freshly synchronized helpers.
+- Group simultaneous same-robot, same-map room routines into one illustrative Roomba+ action; preserve pass policy.
+- Resolve battery readings from provider device entities, report conflicts, and explain permission and readiness blockers.
+- Refuse ambiguous maps, names, zone IDs and unsafe mixed action groups. No cleaning commands, automatic scheduling, or legacy automation edits.
+
 ## 0.4.0
 - Add persistent global, robot and native-target scheduling permission switches.
 - Read native schedule contents and detect changes to imported blocks without rewriting helpers.

@@ -297,4 +297,33 @@ occurrence at repeated DST times, nonexistent times skipped). No scheduling
 events are dispatched. The legacy routines retain their existing independent
 behavior; disable them only after the execution milestone is validated.
 
-Resource fallback: /roomba_cleaning/schedule-card.js?v=0.4.0.
+Resource fallback: /roomba_cleaning/schedule-card.js?v=0.5.0.
+
+## Dry-run execution preview (0.5.0)
+
+In Developer Tools → Actions, run:
+
+```yaml
+action: roomba_cleaning.preview_cleaning
+data:
+  at: "2026-12-19T19:00:00-05:00"
+```
+
+The response shows due targets, skipped disabled targets, proposed provider actions
+and blockers. The timestamp is converted to Home Assistant's local timezone and
+matches block starts exactly, not the entire active interval. Battery and vacuum
+state are observed now, not predicted for the simulated start. Master OFF remains
+a reported blocker; keep it OFF for initial acceptance. A preview is never a
+request to execute, even when all conditions pass.
+
+Same-robot room starts on the same map are combined. Distinct pass counts use
+Roomba+'s per-room pass field. Zone-only groups use native zone IDs and a shared
+pass setting. Mixed room/zone groups, multiple maps, ambiguous identities, mixed
+zone passes and incomplete synchronization are blocked rather than issuing multiple
+commands. The action contract was inspected against the upstream Roomba+ source;
+installed service-schema compatibility and physical behavior still require live
+validation before dispatch can be implemented. Readings must agree when both a
+vacuum battery attribute and provider battery sensors report values. Battery must
+be strictly above the configured threshold; the robot must be docked. No commands,
+automatic execution, native helper writes or legacy automation edits occur.
+
