@@ -79,3 +79,39 @@ preview_cleaning:
       required: true
       selector:
         text:
+
+commission_cleaning:
+  name: Commission one scheduled room group (START NOW)
+  description: Explicit live test of one scheduled room group on one robot. Starts immediately, not at the reference time. Automatic execution remains disabled.
+  fields:
+    reference_start:
+      name: Reference schedule start (ISO timestamp)
+      required: true
+      selector:
+        text:
+    robot_entity_id:
+      name: Roomba+ vacuum
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: roomba_plus
+              domain: vacuum
+    expected_rooms:
+      name: Exact expected room names
+      required: true
+      selector:
+        object:
+    expected_passes:
+      name: Expected passes for every room
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 2
+          step: 1
+    confirmation:
+      name: Type START CLEANING NOW
+      required: true
+      selector:
+        text:

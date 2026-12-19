@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+- Add explicit administrator-only one-time room-group commissioning using the existing dry-run planner.
+- Verify all imported legacy automation IDs are uniquely resolved, off and not running before submitting.
+- Require master permission, an exact reference schedule, robot, expected room names and shared pass count, and an explicit START CLEANING NOW confirmation.
+- Persist attempt records before calling Roomba+, enforce a five-minute per-robot cooldown, and never automatically retry.
+- Automatic scheduling, zones and mixed-pass commissioning remain disabled pending physical validation.
+
 ## 0.5.0
 - Add administrator-only dry-run preview for explicit schedule starts using freshly synchronized helpers.
 - Group simultaneous same-robot, same-map room routines into one illustrative Roomba+ action; preserve pass policy.

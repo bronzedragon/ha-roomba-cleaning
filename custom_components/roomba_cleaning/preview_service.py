@@ -37,6 +37,17 @@ def _observe(hass, robot):
             "battery": resolve_battery(readings)}
 
 
+async def async_fresh_preview(hass, entry, instant):
+    """Shared, read-only preflight for previews and manual commissioning."""
+    inventory = await discover(hass, dict(entry.data.get(MAPPING_DATA, {})))
+    await async_sync_schedules(hass, inventory, dict(entry.data.get(CONTROL_DATA, {})),
+                               entry.data.get(IMPORT_DATA))
+    observations = {r["key"]: _observe(hass, r) for r in inventory["robots"]
+                    if r["provider"] == "roomba_plus"}
+    services = {action: hass.services.has_service("roomba_plus", action)
+                for action in ("clean_room", "clean_zone")}
+    return inventory, build_preview(inventory, instant, dt_util.now(), observations, services)
+
 def register_preview_service(hass, entry):
     async def handle(call):
         user_id = call.context.user_id
@@ -47,14 +58,8 @@ def register_preview_service(hass, entry):
             instant = parse_at(call.data["at"], dt_util.now().tzinfo)
         except (TypeError, ValueError) as err:
             raise HomeAssistantError("Use an ISO timestamp with offset, e.g. 2026-12-19T19:00:00-05:00") from err
-        inventory = await discover(hass, dict(entry.data.get(MAPPING_DATA, {})))
-        await async_sync_schedules(hass, inventory, dict(entry.data.get(CONTROL_DATA, {})),
-                                   entry.data.get(IMPORT_DATA))
-        observations = {r["key"]: _observe(hass, r) for r in inventory["robots"]
-                        if r["provider"] == "roomba_plus"}
-        services = {action: hass.services.has_service("roomba_plus", action)
-                    for action in ("clean_room", "clean_zone")}
-        return build_preview(inventory, instant, dt_util.now(), observations, services)
+        _, preview = await async_fresh_preview(hass, entry, instant)
+        return preview
 
     hass.services.async_register(DOMAIN, PREVIEW_SERVICE, handle,
                                  schema=vol.Schema({vol.Required("at"): str}),

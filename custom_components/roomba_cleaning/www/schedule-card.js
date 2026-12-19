@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.4.0: native schedule management.
+/* Roomba Cleaning Manager 0.6.0: native schedule management.
  * Uses the current authenticated Home Assistant frontend session.
  * Imports into verified empty helpers only; never deletes schedules.
  */
@@ -219,7 +219,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     try {
       await this._hass.callService("roomba_cleaning", "set_schedule_controls",
         {scope, ...(key ? {key} : {}), ...changes});
-      this._message = "Schedule control saved. Cleaning execution remains disabled.";
+      this._message = "Schedule control saved. Automatic execution remains disabled.";
     } catch (error) {
       this._message = "Control update failed: " + (error.message || String(error));
     } finally {
@@ -258,7 +258,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     const master = this.element("div", undefined, "management-head");
     const masterText = this.element("div");
     masterText.append(this.element("strong", "Scheduled cleaning permission"),
-      this.element("p", "Robot execution is not enabled in this version."));
+      this.element("p", "Automatic scheduling is disabled. An administrator can commission a room group in Developer Tools → Actions."));
     master.append(masterText, this.toggle("global", null, attrs.schedule_master_enabled, "Master scheduling"));
     container.append(master, this.element("p",
       (attrs.schedule_configured_count ?? 0) + " configured · " +

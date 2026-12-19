@@ -1,6 +1,6 @@
 # Roomba Cleaning Manager
 
-Read-only companion integration for [Roomba Rest980](https://github.com/ia74/roomba_rest980).
+Schedule management and guarded room-cleaning commissioning for [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus), with legacy Rest980 migration.
 
 ## v0.1.0 — Discovery preview
 
@@ -327,3 +327,42 @@ vacuum battery attribute and provider battery sensors report values. Battery mus
 be strictly above the configured threshold; the robot must be docked. No commands,
 automatic execution, native helper writes or legacy automation edits occur.
 
+
+## Live room-group commissioning (0.6.0)
+
+Automatic schedule execution is still OFF. The administrator-only
+`roomba_cleaning.commission_cleaning` action submits one real room group on
+one robot **immediately**, not at the supplied reference schedule start. Use
+a previous dry-run result, temporarily enable the manager master, verify all
+legacy automations are disabled, and supervise the robot. Example:
+
+```yaml
+action: roomba_cleaning.commission_cleaning
+data:
+  reference_start: "2026-12-19T19:00:00-05:00"
+  robot_entity_id: vacuum.storage_room_downstairs_rosie_2
+  expected_rooms:
+    - Office
+  expected_passes: 2
+  confirmation: START CLEANING NOW
+```
+
+The action recomputes the requested group, checks permissions, exact room
+names, shared pass count, docked status, current battery above every
+threshold, current inventory/schedule integrity, and imported legacy
+automation states by ID. Missing/ambiguous automation IDs, enabled or
+running automations, disabled controls, unknown battery, unknown helpers,
+and any schedule mismatch block submission. The inventory diagnostic
+attribute `legacy_automation_gate` shows verification results. Deleted
+legacy automations are not treated as proven disabled in this milestone.
+One attempt is persisted per robot prior to provider submission, with a
+five-minute cooldown; failed or unknown outcomes are not automatically
+retried. A completed provider service call is not proof of mission success.
+Use physical observation, and return the robot to its dock before the
+next test. Zones and mixed-pass room groups remain preview-only.
+Disable the manager master after the test. No automatic triggers are
+installed; with legacy routines off there is no scheduled cleaning until
+the next milestone, so re-enable the old routines if you need them before
+cutover (and turn them off again before commissioning).
+
+Resource fallback: /roomba_cleaning/schedule-card.js?v=0.6.0.
