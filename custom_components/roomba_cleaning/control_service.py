@@ -26,7 +26,8 @@ def register_control_service(hass, entry):
         key = call.data.get("key")
         changes = {k: v for k, v in call.data.items() if k not in ("scope", "key")}
         await entry.runtime_data.async_set_controls(scope, key, **changes)
-        return {"scope": scope, "key": key, "saved": changes, "cleaning_execution_enabled": False}
+        return {"scope": scope, "key": key, "saved": changes,
+                **entry.runtime_data.scheduler.diagnostics()}
 
     hass.services.async_register(DOMAIN, CONTROL_SERVICE, handle, schema=SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)

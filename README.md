@@ -360,10 +360,9 @@ five-minute cooldown; failed or unknown outcomes are not automatically
 retried. A completed provider service call is not proof of mission success.
 Use physical observation, and return the robot to its dock before the
 next test. Zones and mixed-pass room groups remain preview-only.
-Disable the manager master after the test. No automatic triggers are
-installed; with legacy routines off there is no scheduled cleaning until
-the next milestone, so re-enable the old routines if you need them before
-cutover (and turn them off again before commissioning).
+Disable the manager master after the test. In v0.6.0–0.6.1 no automatic triggers were installed; v0.6.2 introduces the
+separate arming workflow described below. Never re-enable legacy routines
+while automatic dispatch is armed.
 
 Resource fallback: /roomba_cleaning/schedule-card.js?v=0.6.1.
 
@@ -391,3 +390,55 @@ A successful acknowledgement survives restarts and results in
 `removed_acknowledged` for each still-absent approved ID. It does not enable
 automatic scheduling. Continue the 0.6.0 commissioning workflow after verifying
 that `legacy_automation_gate.ready` is true.
+
+## Automatic native schedule execution (0.6.2)
+
+Automatic dispatch is **disarmed by default**, including when upgrading with
+master permission previously enabled. After live commissioning and verifying
+the legacy migration gate, explicitly arm it:
+
+```yaml
+action: roomba_cleaning.set_automatic_execution
+data:
+  enabled: true
+  confirmation: ENABLE AUTOMATIC CLEANING
+```
+
+Master permission must be enabled before arming; all native room/zone helpers
+must be synchronized and the legacy gate must be ready. Both the master
+permission and robot/target permissions remain independent scheduling gates.
+The arm state persists across restart. Disarm (without confirmation) using:
+
+```yaml
+action: roomba_cleaning.set_automatic_execution
+data:
+  enabled: false
+```
+
+Disarming prevents new submissions but does not interrupt a robot already
+cleaning. Manual commissioning requires disarming first. The scheduler reads
+native weekly helper starts on a five-second timer, with active native
+schedule events prompting a fresh read. Starts must be within 30 seconds of
+observation and 45 seconds of submission, and the linked helpers must be on.
+It groups same-start known rooms of the same map and shared pass count, using
+the physically commissioned Roomba+ room action. Different robots may receive
+one separate request each. Mixed room/zone, zone-only, and mixed-pass groups
+are skipped until their live contracts have been verified. Low or unknown
+battery, unsynchronized helpers, disabled master/robot/room, unavailable or
+not-docked robots, expired starts, legacy conflicts, and recent attempts block
+execution. No missed starts are replayed on startup or arming or after
+permission edits; skipped/failed starts are not retried. Short-window evaluation
+can miss a start during an outage, prolonged provider read or busy dispatcher.
+
+A persistent slot reservation precedes any command; local wall time slots
+are consumed once and the second occurrence in a repeated DST hour is skipped.
+Manual and automatic submissions share a per-robot five-minute cooldown and
+a dispatch lock. History retains the latest 256 slots (latest 20 shown in the
+inventory). A completed provider call is not physical proof of mission success.
+If a command times out or the system shuts down after reservation, assume an
+unknown outcome, inspect the robot, and do not retry automatically.
+
+Inventory diagnostics: `automatic_execution_armed`, `cleaning_execution_enabled`,
+`scheduler_storage_ok`, `scheduler_last_error`, `scheduler_history_count`,
+and `scheduler_recent_history`. No native schedules or automations are changed.
+Resource fallback: /roomba_cleaning/schedule-card.js?v=0.6.2.

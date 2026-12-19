@@ -59,6 +59,7 @@ def register_preview_service(hass, entry):
         except (TypeError, ValueError) as err:
             raise HomeAssistantError("Use an ISO timestamp with offset, e.g. 2026-12-19T19:00:00-05:00") from err
         _, preview = await async_fresh_preview(hass, entry, instant)
+        preview["automatic_execution_armed"] = entry.runtime_data.scheduler._armed()
         return preview
 
     hass.services.async_register(DOMAIN, PREVIEW_SERVICE, handle,

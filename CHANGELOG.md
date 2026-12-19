@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2
+- Add explicitly armed, persistent automatic native schedule dispatch, off by default.
+- Evaluate near-real-time starts every five seconds and native schedule transitions; skip missed starts, DST repeats, and stale starts.
+- Reserve each wall-clock slot before any provider submission; independently submit commissioned uniform-pass room groups on each robot.
+- Share manual/automatic dispatch lock and persistent per-robot cooldown; recheck legacy, active helper, battery, dock, permissions, and expiry before submission.
+- Expose bounded persistent execution history and skipped group reasons. Do not retry failed or uncertain submissions.
+- Zones and mixed-pass groups remain preview-only.
+
 ## 0.6.1
 - Add an administrator-only acknowledgement for permanently deleted legacy automation IDs, scoped to the exact staged import plan.
 - Match registry-only entries as well as runtime states; unavailable, ambiguous, running and enabled entries still block commissioning.

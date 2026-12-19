@@ -1,12 +1,10 @@
 """Explicit one-time live room commissioning; no automatic schedule dispatcher."""
-import asyncio
 import logging
 
 import voluptuous as vol
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .automation_import import IMPORT_DATA
@@ -56,8 +54,8 @@ def observe_legacy(hass, plan, acknowledgement=None):
 
 
 def register_commission_service(hass, entry):
-    lock = asyncio.Lock()
-    store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.commissioning")
+    lock = entry.runtime_data.dispatch_lock
+    store = entry.runtime_data.dispatch_attempts
 
     def require_legacy():
         status = observe_legacy(hass, entry.data.get(IMPORT_DATA), entry.data.get(LEGACY_REMOVAL_DATA))
@@ -75,6 +73,8 @@ def register_commission_service(hass, entry):
         if lock.locked():
             raise HomeAssistantError("Another commissioning request is in progress")
         async with lock:
+            if entry.runtime_data.scheduler._armed():
+                raise HomeAssistantError("Disarm automatic execution before changing legacy acknowledgement")
             plan = entry.data.get(IMPORT_DATA)
             gate = observe_legacy(hass, plan)
             try:
@@ -97,6 +97,8 @@ def register_commission_service(hass, entry):
         if lock.locked():
             raise HomeAssistantError("Another commissioning request is in progress")
         async with lock:
+            if entry.runtime_data.scheduler._armed():
+                raise HomeAssistantError("Disarm automatic execution before manual commissioning")
             require_legacy()
             original = entry.data
             try:

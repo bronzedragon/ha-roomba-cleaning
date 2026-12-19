@@ -130,3 +130,16 @@ acknowledge_legacy_removal:
       required: true
       selector:
         text:
+
+set_automatic_execution:
+  name: Arm or disarm automatic scheduled cleaning
+  description: Explicitly enable or disable future native schedule dispatch. Never runs a missed schedule or starts a robot immediately.
+  fields:
+    enabled:
+      required: true
+      selector:
+        boolean:
+    confirmation:
+      name: Type ENABLE AUTOMATIC CLEANING when enabling
+      selector:
+        text:

@@ -1,4 +1,5 @@
 """Periodic read-only inventory updates."""
+import asyncio
 import logging
 
 from homeassistant.core import HomeAssistant
@@ -11,9 +12,11 @@ from .commission_service import observe_legacy
 from .commissioning import LEGACY_REMOVAL_DATA
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SCAN_INTERVAL
 from .discovery import discover
+from .scheduler import CleaningScheduler
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +26,9 @@ class InventoryCoordinator(DataUpdateCoordinator):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.entry = entry
+        self.dispatch_lock = asyncio.Lock()
+        self.dispatch_attempts = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.commissioning")
+        self.scheduler = CleaningScheduler(hass, entry, self)
         super().__init__(
             hass, _LOGGER, name=DOMAIN, update_interval=SCAN_INTERVAL,
             always_update=False,
@@ -37,7 +43,8 @@ class InventoryCoordinator(DataUpdateCoordinator):
                                    inventory["automation_import_plan"])
         inventory["legacy_automation_gate"] = observe_legacy(
             self.hass, inventory["automation_import_plan"], self.entry.data.get(LEGACY_REMOVAL_DATA))
-        inventory["manual_commissioning_available"] = True
+        inventory.update(self.scheduler.diagnostics(inventory["legacy_automation_gate"], inventory))
+        inventory["manual_commissioning_available"] = not inventory["automatic_execution_armed"]
         return inventory
 
     async def async_set_controls(self, scope, key=None, **changes):
@@ -49,5 +56,6 @@ class InventoryCoordinator(DataUpdateCoordinator):
             raise HomeAssistantError(str(err)) from err
         self.hass.config_entries.async_update_entry(
             self.entry, data={**self.entry.data, CONTROL_DATA: updated})
+        self.scheduler.reset_window()
         await self.async_request_refresh()
 

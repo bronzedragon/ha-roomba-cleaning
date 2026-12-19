@@ -1,4 +1,4 @@
-/* Roomba Cleaning Manager 0.6.1: native schedule management.
+/* Roomba Cleaning Manager 0.6.2: native schedule management.
  * Uses the current authenticated Home Assistant frontend session.
  * Imports into verified empty helpers only; never deletes schedules.
  */
@@ -219,7 +219,7 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     try {
       await this._hass.callService("roomba_cleaning", "set_schedule_controls",
         {scope, ...(key ? {key} : {}), ...changes});
-      this._message = "Schedule control saved. Automatic execution remains disabled.";
+      this._message = "Schedule control saved.";
     } catch (error) {
       this._message = "Control update failed: " + (error.message || String(error));
     } finally {
@@ -258,12 +258,20 @@ class RoombaCleaningScheduleCard extends HTMLElement {
     const master = this.element("div", undefined, "management-head");
     const masterText = this.element("div");
     masterText.append(this.element("strong", "Scheduled cleaning permission"),
-      this.element("p", "Automatic scheduling is disabled. An administrator can commission a room group in Developer Tools → Actions."));
+      this.element("p", attrs.automatic_execution_armed ?
+        (attrs.cleaning_execution_enabled ? "Automatic scheduling is armed and enabled." : "Armed, but blocked by a readiness or permission gate.") :
+        "Automatic scheduling is disarmed. Arm it explicitly in Developer Tools → Actions."));
     master.append(masterText, this.toggle("global", null, attrs.schedule_master_enabled, "Master scheduling"));
     container.append(master, this.element("p",
       (attrs.schedule_configured_count ?? 0) + " configured · " +
       (attrs.schedule_synced_count ?? 0) + " synced · " +
       (attrs.schedule_weekly_block_count ?? 0) + " weekly blocks"));
+    const recent = attrs.scheduler_recent_history || [];
+    if (recent.length) {
+      const last = recent[0];
+      container.append(this.element("p", "Last scheduled start: " + this.formatStart(last.start) +
+        " · " + last.status + " · " + (last.groups || []).map(g => g.robot + ": " + g.status).join("; ")));
+    }
     if (attrs.schedule_sync_status !== "complete") container.append(this.element("p", "Some schedule contents could not be read. Native helpers are unchanged."));
     for (const robot of attrs.robots || []) {
       if (robot.provider !== "roomba_plus") continue;
